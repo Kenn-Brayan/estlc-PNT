@@ -1,0 +1,19 @@
+# Dépendances
+node_modules/
+
+# Fichiers d'environnement
+.env
+.env.local
+
+# Base de données et données locales
+data/
+*.sqlite
+*.db
+
+# Logs
+*.log
+npm-debug.log*
+
+# Fichiers système
+.DS_Store
+Thumbs.db

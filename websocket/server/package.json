@@ -1,0 +1,20 @@
+{
+  "name": "tchat_server",
+  "version": "1.0.0",
+  "description": "Tchat Server",
+  "main": "server.js",
+  "scripts": {
+    "test": "mocha \"./test/**/*.test.js\"",
+    "start": "node server.js"
+  },
+  "author": "Anh Hong",
+  "license": "ISC",
+  "dependencies": {
+    "socket.io": "^2.2.0",
+    "sqlite3": "^6.0.1"
+  },
+  "devDependencies": {
+    "chai": "^6.3.0",
+    "mocha": "^12.0.3"
+  }
+}

@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OSI Chat TD6 — Socket.IO &amp; SQLite</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Écran de connexion -->
+  <section id="login-screen" class="login-wrapper">
+    <div class="login-card">
+      <div class="badge">TD6 • WebSocket / Socket.IO</div>
+      <h1>OSI Tchat Web</h1>
+      <p class="subtitle">Messagerie temps réel avec groupes publics/privés et persistance SQLite.</p>
+      <form id="login-form">
+        <label for="username-input">Nom d'utilisateur</label>
+        <input id="username-input" type="text" placeholder="Ex: david, alice..." required autocomplete="off" />
+        <button type="submit" class="btn btn-primary">Se connecter</button>
+      </form>
+      <p id="login-error" class="error-text hidden"></p>
+    </div>
+  </section>
+
+  <!-- Application principale -->
+  <section id="chat-screen" class="app-layout hidden">
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="brand">OSI Tchat</span>
+        <span id="status-indicator" class="status-pill online">
+          <span class="dot"></span>
+          <span id="status-text">Online</span>
+        </span>
+        <span class="user-chip">Connecté : <strong id="current-user"></strong></span>
+        <span class="count-chip"><strong id="users-count">0</strong> connecté(s)</span>
+      </div>
+      <div class="topbar-actions">
+        <label class="debug-toggle" title="Activer ChatLogger (DEBUG=true)">
+          <input id="debug-checkbox" type="checkbox" />
+          <span>DEBUG</span>
+        </label>
+        <button id="btn-save-session" class="btn btn-ghost">Sauvegarder</button>
+        <button id="btn-download-session" class="btn btn-ghost">Télécharger JSON</button>
+        <button id="btn-delete-session" class="btn btn-warn">Supprimer session</button>
+        <button id="btn-logout" class="btn btn-danger">Déconnexion</button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <aside class="sidebar">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Clients connectés</h2>
+            <button id="btn-refresh-users" class="btn btn-small">Rafraîchir</button>
+          </div>
+          <ul id="users-list" class="item-list"></ul>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Groupes (Public / Privé)</h2>
+            <button id="btn-refresh-groups" class="btn btn-small">MAJ</button>
+          </div>
+          <form id="create-group-form" class="mini-form">
+            <input id="new-group-name" type="text" placeholder="Nom du groupe..." required />
+            <div class="row">
+              <label class="checkbox-inline">
+                <input id="new-group-private" type="checkbox" />
+                <span>Privé</span>
+              </label>
+              <button type="submit" class="btn btn-small btn-primary">Créer</button>
+            </div>
+          </form>
+          <ul id="groups-list" class="item-list"></ul>
+
+          <form id="invite-form" class="mini-form">
+            <div class="row">
+              <input id="invite-group" type="text" placeholder="Groupe" required />
+              <input id="invite-user" type="text" placeholder="Destinataire" required />
+            </div>
+            <button type="submit" class="btn btn-small">Inviter dans le groupe</button>
+          </form>
+        </div>
+      </aside>
+
+      <main class="chat-main">
+        <div id="timeline" class="timeline"></div>
+
+        <div class="composers">
+          <form id="broadcast-form" class="composer-row">
+            <input id="broadcast-input" type="text" placeholder="Message général..." autocomplete="off" />
+            <button type="submit" class="btn btn-primary">Envoyer à tous</button>
+          </form>
+
+          <form id="private-form" class="composer-row">
+            <select id="private-dest"></select>
+            <input id="private-input" type="text" placeholder="Message privé..." autocomplete="off" />
+            <button type="submit" class="btn btn-accent">Envoyer en privé</button>
+          </form>
+
+          <form id="group-msg-form" class="composer-row">
+            <select id="group-dest"></select>
+            <input id="group-msg-input" type="text" placeholder="Message au groupe..." autocomplete="off" />
+            <button type="submit" class="btn btn-secondary">Envoyer au groupe</button>
+          </form>
+        </div>
+      </main>
+    </div>
+  </section>
+
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="logger.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
