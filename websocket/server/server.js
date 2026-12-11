@@ -19,7 +19,7 @@ const MIME_TYPES = {
 
 function serveStatic(req, res) {
   const urlPath = (req.url || '/').split('?')[0];
-  const relPath = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
+  const relPath = urlPath === '/' ? 'index-whatsapp.html' : urlPath.replace(/^\/+/, '');
   const fullPath = path.resolve(WEB_DIR, relPath);
   if (!fullPath.startsWith(WEB_DIR)) {
     res.writeHead(403);
@@ -270,13 +270,36 @@ async function createWebSocketServer({ dbPath } = {}) {
               timestamp: new Date().toISOString()
             });
             emitToUser(dest, 'message', {
-              type: 'group',
+              type: 'group-invitation',
               action: 'group-invited',
               group: groupName,
               isPrivate: res.isPrivate,
               sender: currentUser,
               dest,
+              invitation: true,
               msg: `${currentUser} vous a invité dans le groupe "${groupName}"`,
+              timestamp: new Date().toISOString()
+            });
+            break;
+          }
+
+          case 'decline-invite': {
+            const groupName = (data.group || '').trim();
+            const res = await db.declineGroupInvitation(currentUser, groupName);
+            if (res.error) return sendError(res.error, action);
+            socket.emit('message', {
+              type: 'group-invitation',
+              action: 'invitation-declined',
+              group: groupName,
+              msg: `Invitation refusée pour "${groupName}"`,
+              timestamp: new Date().toISOString()
+            });
+            emitToUser(res.invitedBy, 'message', {
+              type: 'group-invitation',
+              action: 'invitation-declined',
+              group: groupName,
+              sender: currentUser,
+              msg: `${currentUser} a refusé l'invitation dans "${groupName}"`,
               timestamp: new Date().toISOString()
             });
             break;
@@ -345,6 +368,7 @@ async function createWebSocketServer({ dbPath } = {}) {
             const groupName = (data.group || '').trim();
             const grp = await db.getGroupInfo(groupName);
             if (!grp) return sendError(`Groupe "${groupName}" inexistant`, action);
+            if (!(await db.isGroupMember(currentUser, groupName))) return sendError(`Vous devez être membre de "${groupName}"`, action);
             const members = await db.getGroupMembers(groupName);
             socket.emit('message', {
               type: 'group',
@@ -362,6 +386,7 @@ async function createWebSocketServer({ dbPath } = {}) {
             const groupName = (data.group || '').trim();
             const grp = await db.getGroupInfo(groupName);
             if (!grp) return sendError(`Groupe "${groupName}" inexistant`, action);
+            if (!(await db.isGroupMember(currentUser, groupName))) return sendError(`Vous devez être membre de "${groupName}"`, action);
             const messages = await db.getGroupMessages(groupName);
             socket.emit('message', {
               type: 'group',
@@ -377,6 +402,7 @@ async function createWebSocketServer({ dbPath } = {}) {
             const groupName = (data.group || '').trim();
             const grp = await db.getGroupInfo(groupName);
             if (!grp) return sendError(`Groupe "${groupName}" inexistant`, action);
+            if (!(await db.isGroupMember(currentUser, groupName))) return sendError(`Vous devez être membre de "${groupName}"`, action);
             const states = await db.getGroupEvents(groupName);
             socket.emit('message', {
               type: 'group',
