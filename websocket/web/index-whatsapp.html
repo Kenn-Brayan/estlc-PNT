@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PNT Chat</title>
+  <meta name="application-name" content="OSI Tchat Web" />
+  <link rel="stylesheet" href="styles-whatsapp.css" />
+</head>
+<body>
+  <section id="login-screen" class="login-wrapper">
+    <div class="login-card"><span class="logo">P</span><p class="kicker">PNT CHAT</p><h1>Bienvenue</h1><p class="muted">Connecte-toi pour retrouver tes discussions.</p><form id="login-form"><label for="username-input">Nom d'utilisateur</label><input id="username-input" type="text" placeholder="Ex. david" required autocomplete="off" /><button class="primary-button" type="submit">Se connecter</button></form><p id="login-error" class="error-text hidden"></p></div>
+  </section>
+  <section id="chat-screen" class="app-layout hidden">
+    <header class="app-header"><div class="app-title"><span class="logo small">P</span><strong>PNT Chat</strong></div><label class="search"><span>⌕</span><input id="conversation-search" type="search" placeholder="Rechercher une discussion" /></label><div class="header-actions"><span class="user-chip">@<strong id="current-user"></strong></span><button id="btn-logout" class="round-button" title="Déconnexion">↗</button><span id="status-indicator" class="status-sr"><span class="dot"></span></span><span id="status-text" class="status-sr">Online</span></div></header>
+    <main class="messenger-shell">
+      <aside class="conversation-panel">
+        <div class="panel-heading"><div><p class="kicker">MESSAGERIE</p><h2>Discussions</h2></div><button id="btn-refresh-users" class="ghost-button">Actualiser</button></div>
+        <div class="group-rail"><button id="broadcast-mode" class="broadcast-mode active" type="button"><span>◎</span><small>Broadcast</small></button><button class="add-story" type="button" onclick="document.getElementById('group-create-modal').classList.remove('hidden'); document.getElementById('new-group-name').focus()"><span>+</span><small>Nouveau</small></button><div id="groups-list" class="group-avatars"></div></div>
+        <div id="group-create-modal" class="group-create-modal hidden"><div class="modal-heading"><strong>Nouveau groupe</strong><button id="close-group-modal" class="ghost-button" type="button">Fermer</button></div><form id="create-group-form"><input id="new-group-name" type="text" placeholder="Nom du groupe" required /><label class="private-check"><input id="new-group-private" type="checkbox" /> Privé</label><button class="primary-button small" type="submit">Créer</button></form></div><form id="invite-form" class="invite-form"><input id="invite-group" placeholder="Groupe" required /><input id="invite-user" placeholder="Membre" required /><button class="ghost-button" type="submit">Inviter</button></form><div id="group-manage" class="group-manage hidden"><div id="group-owner" class="group-owner"></div><div id="group-members" class="group-members"></div></div>
+        <div class="conversation-tabs"><button class="active" type="button">Tous</button><button type="button">Non lus</button><button type="button">Favoris</button><button type="button">Groupes</button></div><div class="list-heading"><h3>Messages récents</h3><span id="users-count" class="count-chip">0</span></div><ul id="users-list" class="conversation-list"></ul>
+        <div class="panel-bottom"><label class="debug-toggle"><input id="debug-checkbox" type="checkbox" /> DEBUG</label><button id="btn-download-session" class="ghost-button">Exporter</button><button id="btn-delete-session" class="ghost-button danger">Effacer</button></div>
+      </aside>
+      <section class="thread-panel"><div class="thread-heading"><div class="thread-person"><span class="avatar large">#</span><div><p class="kicker">DISCUSSION</p><h2 id="thread-title">Broadcast général</h2><span class="thread-status">Tout le monde peut voir les messages</span></div></div><div class="thread-actions"><button id="btn-save-session" class="round-button" title="Sauvegarder">↧</button></div></div><div id="notification-bar" class="notification-bar hidden"></div><div id="timeline" class="timeline"></div><div class="composer-area"><form id="broadcast-form" class="composer"><button class="composer-icon" type="button">＋</button><input id="broadcast-input" placeholder="Écrire un message à tout le monde..." autocomplete="off" /><button class="send-button" type="submit">↑</button></form><div class="advanced-composers"><form id="private-form" class="composer"><select id="private-dest"></select><input id="private-input" placeholder="Message privé..." autocomplete="off" /><button class="primary-button small" type="submit">Privé</button></form><form id="group-msg-form" class="composer"><select id="group-dest"></select><input id="group-msg-input" placeholder="Message au groupe..." autocomplete="off" /><button class="primary-button small" type="submit">Groupe</button></form></div></div></section>
+    </main>
+  </section>
+  <div id="toast-container" class="toast-container"></div><script src="/socket.io/socket.io.js"></script><script src="logger.js"></script><script src="app.js"></script>
+</body>
+</html>

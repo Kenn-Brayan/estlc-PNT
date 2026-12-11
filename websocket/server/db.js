@@ -161,6 +161,17 @@ class ChatDB {
     return { ok: true, isPrivate: Boolean(grp.is_private) };
   }
 
+  async declineGroupInvitation(username, groupName) {
+    const invitation = await this.get(
+      'SELECT group_name, invited_by FROM group_invitations WHERE group_name = ? AND username = ?',
+      [groupName, username]
+    );
+    if (!invitation) return { error: `Aucune invitation en attente pour "${groupName}"` };
+    await this.run('DELETE FROM group_invitations WHERE group_name = ? AND username = ?', [groupName, username]);
+    await this.addGroupEvent(groupName, 'decline-invite', username, null, null, `${username} a refusé l'invitation dans ${groupName}`);
+    return { ok: true, group: groupName, invitedBy: invitation.invited_by };
+  }
+
   async joinGroup(username, groupName) {
     const grp = await this.get('SELECT * FROM groups WHERE name = ?', [groupName]);
     if (!grp) return { error: `Le groupe "${groupName}" n'existe pas` };
@@ -246,6 +257,10 @@ class ChatDB {
   async getGroupMembers(groupName) {
     const rows = await this.all('SELECT username FROM group_members WHERE group_name = ? ORDER BY joined_at ASC', [groupName]);
     return rows.map((r) => r.username);
+  }
+
+  async isGroupMember(username, groupName) {
+    return Boolean(await this.get('SELECT 1 FROM group_members WHERE group_name = ? AND username = ?', [groupName, username]));
   }
 
   async getGroupInfo(groupName) {

@@ -6,6 +6,10 @@
   let currentUser = '';
   let onlineUsers = [];
   let visibleGroups = [];
+  let selectedConversation = 'all';
+  let conversationFilter = 'all';
+  let conversationSearch = '';
+  const messageHistory = [];
 
   const loginScreen = document.getElementById('login-screen');
   const chatScreen = document.getElementById('chat-screen');
@@ -22,13 +26,40 @@
   const privateDestEl = document.getElementById('private-dest');
   const groupDestEl = document.getElementById('group-dest');
   const timelineEl = document.getElementById('timeline');
+  const threadTitleEl = document.getElementById('thread-title');
+  const threadStatusEl = document.querySelector('.thread-status');
+  const broadcastModeButton = document.getElementById('broadcast-mode');
+  const notificationBar = document.getElementById('notification-bar');
+  const groupManage = document.getElementById('group-manage');
+  const groupOwnerEl = document.getElementById('group-owner');
+  const groupMembersEl = document.getElementById('group-members');
   const toastContainer = document.getElementById('toast-container');
   const debugCheckbox = document.getElementById('debug-checkbox');
+  const conversationSearchInput = document.getElementById('conversation-search');
 
   debugCheckbox.checked = isDebugEnabled();
   debugCheckbox.addEventListener('change', () => {
     setDebug(debugCheckbox.checked);
     showToast(`Mode DEBUG ${debugCheckbox.checked ? 'activé' : 'désactivé'}`, 'success');
+  });
+
+  document.querySelectorAll('.conversation-tabs button').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.conversation-tabs button').forEach((button) => button.classList.remove('active'));
+      tab.classList.add('active');
+      conversationFilter = tab.textContent.trim() === 'Groupes' ? 'groups' : 'all';
+      renderConversationList();
+    });
+  });
+
+  broadcastModeButton?.addEventListener('click', () => {
+    selectConversation('all');
+    renderConversationList();
+  });
+
+  conversationSearchInput?.addEventListener('input', () => {
+    conversationSearch = conversationSearchInput.value.trim().toLowerCase();
+    renderConversationList();
   });
 
   function showToast(text, kind = 'info') {
@@ -39,13 +70,21 @@
     setTimeout(() => el.remove(), 3500);
   }
 
+  function showTopNotification(text) {
+    if (!notificationBar) return;
+    notificationBar.textContent = text;
+    notificationBar.classList.remove('hidden');
+    clearTimeout(showTopNotification.timer);
+    showTopNotification.timer = setTimeout(() => notificationBar.classList.add('hidden'), 5000);
+  }
+
   function setOnlineState(isOnline) {
     statusIndicator.classList.toggle('online', isOnline);
     statusIndicator.classList.toggle('offline', !isOnline);
     statusText.textContent = isOnline ? 'Online' : 'Offline';
   }
 
-  function appendMessage({ kind = 'broadcast', title, text, timestamp }) {
+  function renderMessage({ kind = 'broadcast', title, text, timestamp, invitation }) {
     const card = document.createElement('div');
     card.className = `msg-card ${kind}`;
     const time = timestamp ? new Date(timestamp).toLocaleTimeString() : new Date().toLocaleTimeString();
@@ -59,21 +98,139 @@
 
     card.appendChild(meta);
     card.appendChild(body);
+    if (kind === 'invitation' && invitation) {
+      const actions = document.createElement('div');
+      actions.className = 'invitation-actions';
+      const accept = document.createElement('button');
+      accept.className = 'primary-button small';
+      accept.textContent = 'Accepter';
+      accept.onclick = () => {
+        emitAction({ sender: currentUser, group: invitation.group, action: 'join' });
+        accept.disabled = true;
+      };
+      const decline = document.createElement('button');
+      decline.className = 'ghost-button';
+      decline.textContent = 'Refuser';
+      decline.onclick = () => {
+        emitAction({ sender: currentUser, group: invitation.group, action: 'decline-invite' });
+        decline.disabled = true;
+      };
+      actions.append(accept, decline);
+      card.appendChild(actions);
+    }
     timelineEl.appendChild(card);
     timelineEl.scrollTop = timelineEl.scrollHeight;
+  }
+
+  function appendMessage(message) {
+    messageHistory.push(message);
+    renderConversationList();
+    if (selectedConversation !== 'all' && !message.title.includes(selectedConversation)) return;
+    renderMessage(message);
+  }
+
+  function selectConversation(name) {
+    selectedConversation = name;
+    const isBroadcast = name === 'all';
+    if (threadTitleEl) threadTitleEl.textContent = isBroadcast ? 'Broadcast général' : name;
+    if (threadStatusEl) threadStatusEl.textContent = isBroadcast ? 'Tout le monde peut voir les messages' : name.startsWith('#') ? 'Membres du groupe uniquement' : 'Conversation privée';
+    broadcastModeButton?.classList.toggle('active', isBroadcast);
+    const inviteForm = document.getElementById('invite-form');
+    if (name.startsWith('#')) {
+      inviteForm?.classList.add('visible');
+      const inviteGroup = document.getElementById('invite-group');
+      if (inviteGroup) inviteGroup.value = name.slice(1);
+      emitAction({ sender: currentUser, group: name.slice(1), action: 'members' });
+      groupManage?.classList.remove('hidden');
+    } else {
+      inviteForm?.classList.remove('visible');
+      groupManage?.classList.add('hidden');
+    }
+    if (name.startsWith('#')) groupDestEl.value = name.slice(1);
+    else if (name !== 'all') privateDestEl.value = name;
+    timelineEl.innerHTML = '';
+    messageHistory
+      .filter((message) => selectedConversation === 'all' || message.title.includes(selectedConversation))
+      .forEach(renderMessage);
+    document.querySelector('.thread-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function renderConversationList() {
+    usersListEl.innerHTML = '';
+    const items = [
+      ...onlineUsers.filter((user) => user !== currentUser).map((user) => ({ key: user, name: user, kind: 'private' })),
+      ...visibleGroups.map((group) => ({ key: `#${group.name}`, name: group.name, kind: 'group' }))
+    ];
+
+    items.forEach((item) => {
+      if (conversationFilter === 'groups' && item.kind !== 'group') return;
+      if (conversationSearch && !item.name.toLowerCase().includes(conversationSearch)) return;
+      const messages = messageHistory.filter((message) => message.title.includes(item.key));
+      const latest = messages[messages.length - 1];
+      const li = document.createElement('li');
+      li.className = `conversation-row ${selectedConversation === item.key ? 'selected' : ''}`;
+      li.dataset.kind = item.kind;
+      li.addEventListener('click', () => {
+        selectConversation(item.key);
+        renderConversationList();
+      });
+
+      const avatar = document.createElement('span');
+      avatar.className = `conversation-avatar ${item.kind}`;
+      avatar.textContent = item.kind === 'group' ? '#' : item.name.slice(0, 1).toUpperCase();
+      const content = document.createElement('span');
+      content.className = 'conversation-content';
+      const top = document.createElement('span');
+      top.className = 'conversation-top';
+      const name = document.createElement('strong');
+      name.textContent = item.name;
+      const time = document.createElement('time');
+      time.textContent = latest?.timestamp ? new Date(latest.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+      top.append(name, time);
+      const preview = document.createElement('span');
+      preview.className = 'conversation-preview';
+      preview.textContent = latest?.text || (item.kind === 'group' ? 'Groupe de discussion' : 'En ligne');
+      content.append(top, preview);
+      li.append(avatar, content);
+      usersListEl.appendChild(li);
+    });
+  }
+
+  function renderGroupMembers(data) {
+    if (!groupManage || !groupOwnerEl || !groupMembersEl) return;
+    groupManage.classList.remove('hidden');
+    groupOwnerEl.textContent = `Propriétaire : ${data.owner || 'inconnu'}`;
+    groupMembersEl.innerHTML = '';
+    (data.members || []).forEach((member) => {
+      const row = document.createElement('div');
+      row.className = 'member-row';
+      const label = document.createElement('span');
+      label.textContent = `${member}${member === data.owner ? ' · owner' : ' · membre'}`;
+      row.appendChild(label);
+      if (data.owner === currentUser && member !== currentUser) {
+        const actions = document.createElement('span');
+        actions.className = 'member-actions';
+        const kick = document.createElement('button');
+        kick.className = 'ghost-button';
+        kick.textContent = 'Expulser';
+        kick.onclick = () => emitAction({ sender: currentUser, group: data.group, dest: member, action: 'kick', reason: 'Expulsé par le propriétaire' });
+        const ban = document.createElement('button');
+        ban.className = 'ghost-button danger';
+        ban.textContent = 'Bannir';
+        ban.onclick = () => emitAction({ sender: currentUser, group: data.group, dest: member, action: 'ban', reason: 'Banni par le propriétaire' });
+        actions.append(kick, ban);
+        row.appendChild(actions);
+      }
+      groupMembersEl.appendChild(row);
+    });
   }
 
   function renderUsers(users) {
     onlineUsers = users || [];
     usersCountEl.textContent = String(onlineUsers.length);
-    usersListEl.innerHTML = '';
     privateDestEl.innerHTML = '';
 
     onlineUsers.forEach((u) => {
-      const li = document.createElement('li');
-      li.textContent = u === currentUser ? `${u} (vous)` : u;
-      usersListEl.appendChild(li);
-
       if (u !== currentUser) {
         const opt = document.createElement('option');
         opt.value = u;
@@ -88,6 +245,7 @@
       opt.textContent = 'Aucun autre client';
       privateDestEl.appendChild(opt);
     }
+    renderConversationList();
   }
 
   function renderGroups(groups) {
@@ -97,8 +255,11 @@
 
     visibleGroups.forEach((g) => {
       const li = document.createElement('li');
+      li.className = 'group-avatar';
       const label = document.createElement('span');
       label.textContent = `${g.name} (${g.is_private ? 'Privé' : 'Public'})`;
+      li.title = `Ouvrir le groupe ${g.name}`;
+      li.addEventListener('click', () => selectConversation(`#${g.name}`));
 
       const actionBtn = document.createElement('button');
       actionBtn.className = 'btn btn-small';
@@ -120,6 +281,7 @@
       li.appendChild(actionBtn);
       groupsListEl.appendChild(li);
     });
+    renderConversationList();
   }
 
   function emitAction(payload) {
@@ -129,20 +291,56 @@
   }
 
   function restoreSessionMessages(session) {
-    if (!session || !Array.isArray(session.messages)) return;
-    session.messages.forEach((m) => {
+    if (!session) return;
+    const contacts = new Set(onlineUsers);
+    (session.messages || []).forEach((message) => {
+      [message.sender, message.recipient].forEach((name) => {
+        if (name && name !== currentUser) contacts.add(name);
+      });
+    });
+    onlineUsers = [...contacts];
+    renderUsers(onlineUsers);
+    (session.messages || []).forEach((m) => {
       if (m.kind === 'private') {
-        appendMessage({ kind: 'private', title: `[PRIVÉ Restauré] ${m.sender} -> ${m.recipient}`, text: m.content, timestamp: m.created_at });
+        appendMessage({ kind: m.sender === currentUser ? 'private mine' : 'private', title: `[PRIVÉ Restauré] ${m.sender} -> ${m.recipient}`, text: m.content, timestamp: m.created_at });
       } else if (m.kind === 'group') {
-        appendMessage({ kind: 'group', title: `[#${m.group_name} Restauré] ${m.sender}`, text: m.content, timestamp: m.created_at });
+        appendMessage({ kind: m.sender === currentUser ? 'group mine' : 'group', title: `[#${m.group_name} Restauré] ${m.sender}`, text: m.content, timestamp: m.created_at });
       } else {
-        appendMessage({ kind: 'broadcast', title: `[Restauré] ${m.sender}`, text: m.content, timestamp: m.created_at });
+        appendMessage({ kind: m.sender === currentUser ? 'broadcast mine' : 'broadcast', title: `[Restauré] ${m.sender}`, text: m.content, timestamp: m.created_at });
       }
     });
+    (session.invitations || []).forEach((invitation) => {
+      appendInvitation({
+        sender: invitation.invited_by,
+        group: invitation.group_name,
+        msg: `${invitation.invited_by} vous a invité dans le groupe "${invitation.group_name}"`,
+        timestamp: invitation.created_at
+      });
+    });
+  }
+
+  function appendInvitation(data) {
+    const message = {
+      kind: 'invitation',
+      title: `[PRIVÉ] ${data.sender}`,
+      text: data.msg,
+      timestamp: data.timestamp,
+      invitation: { group: data.group }
+    };
+    messageHistory.push(message);
+    renderConversationList();
+    if (selectedConversation === 'all') selectConversation(data.sender);
+    else if (selectedConversation === data.sender) renderMessage(message);
   }
 
   function connectAndLogin(username) {
     loginError.classList.add('hidden');
+    if (socket) socket.disconnect();
+    if (typeof window.io !== 'function') {
+      loginError.textContent = 'Le module de connexion n’est pas chargé. Rechargez la page.';
+      loginError.classList.remove('hidden');
+      return;
+    }
     socket = window.io();
 
     socket.on('connect', () => {
@@ -188,6 +386,7 @@
       if (data.action === 'server-notify-join') {
         renderUsers(data.users);
         appendMessage({ kind: 'system', title: 'Connexion', text: data.msg, timestamp: data.timestamp });
+        showTopNotification(data.msg);
         showToast(data.msg);
         return;
       }
@@ -195,6 +394,7 @@
       if (data.action === 'server-notify-leave') {
         renderUsers(data.users);
         appendMessage({ kind: 'system', title: 'Déconnexion', text: data.msg, timestamp: data.timestamp });
+        showTopNotification(data.msg);
         showToast(data.msg);
         return;
       }
@@ -204,34 +404,59 @@
         return;
       }
 
+      if (data.action === 'members') {
+        renderGroupMembers(data);
+        const owner = data.owner ? ` • propriétaire : ${data.owner}` : '';
+        showTopNotification(`Membres de #${data.group} : ${(data.members || []).join(', ')}${owner}`);
+        return;
+      }
+
+      if (['kick', 'ban', 'unban', 'kicked', 'banned'].includes(data.action)) {
+        if (data.msg) showTopNotification(data.msg);
+        emitAction({ sender: currentUser, action: 'groups' });
+        if (selectedConversation.startsWith('#')) emitAction({ sender: currentUser, group: selectedConversation.slice(1), action: 'members' });
+        return;
+      }
+
       if (data.action === 'server-broadcast') {
-        appendMessage({ kind: 'broadcast', title: data.sender, text: data.msg, timestamp: data.timestamp });
+        appendMessage({ kind: data.sender === currentUser ? 'broadcast mine' : 'broadcast', title: data.sender, text: data.msg, timestamp: data.timestamp });
         return;
       }
 
       if (data.action === 'server-send') {
-        appendMessage({ kind: 'private', title: `[PRIVÉ] ${data.sender} → ${data.dest}`, text: data.msg, timestamp: data.timestamp });
+        appendMessage({ kind: data.sender === currentUser ? 'private mine' : 'private', title: `[PRIVÉ] ${data.sender} → ${data.dest}`, text: data.msg, timestamp: data.timestamp });
         return;
       }
 
       if (data.action === 'gbroadcast') {
-        appendMessage({ kind: 'group', title: `[#${data.group}] ${data.sender}`, text: data.msg, timestamp: data.timestamp });
+        appendMessage({ kind: data.sender === currentUser ? 'group mine' : 'group', title: `[#${data.group}] ${data.sender}`, text: data.msg, timestamp: data.timestamp });
         return;
       }
 
       if (data.action === 'groups' || data.action === 'cgroupe' || data.action === 'join') {
         if (data.groups) renderGroups(data.groups);
-        if (data.msg) appendMessage({ kind: 'system', title: 'Groupes', text: data.msg, timestamp: data.timestamp });
+        if (data.msg) {
+          appendMessage({ kind: 'system', title: 'Groupes', text: data.msg, timestamp: data.timestamp });
+          showTopNotification(data.msg);
+        }
         if (data.action === 'join' && Array.isArray(data.messages)) {
           data.messages.forEach((m) => appendMessage({ kind: 'group', title: `[#${data.group}] ${m.sender}`, text: m.msg, timestamp: m.timestamp }));
         }
         return;
       }
 
-      if (data.action === 'group-invited' || data.action === 'group-created' || data.action === 'leave') {
+      if (data.action === 'group-invitation' || (data.action === 'group-invited' && data.invitation)) {
+        appendInvitation(data);
+        showTopNotification(data.msg);
+        showToast(data.msg, 'success');
+        return;
+      }
+
+      if (data.action === 'group-invited' || data.action === 'group-created' || data.action === 'leave' || data.action === 'invitation-declined') {
         emitAction({ sender: currentUser, action: 'groups' });
         if (data.msg) {
           appendMessage({ kind: 'system', title: 'Groupes', text: data.msg, timestamp: data.timestamp });
+          showTopNotification(data.msg);
           showToast(data.msg);
         }
         return;
@@ -258,6 +483,7 @@
 
       if (data.type === 'error' || data.status === 'error') {
         appendMessage({ kind: 'error', title: 'Erreur', text: data.msg || data.message, timestamp: data.timestamp });
+        showTopNotification(data.msg || data.message);
         showToast(data.msg || data.message, 'error');
         return;
       }
@@ -280,7 +506,13 @@
     const input = document.getElementById('broadcast-input');
     const msg = input.value.trim();
     if (!msg) return;
-    emitAction({ sender: currentUser, msg, action: 'client-broadcast' });
+    if (selectedConversation.startsWith('#')) {
+      emitAction({ sender: currentUser, group: selectedConversation.slice(1), msg, action: 'gbroadcast' });
+    } else if (selectedConversation !== 'all') {
+      emitAction({ sender: currentUser, dest: selectedConversation, msg, action: 'client-send' });
+    } else {
+      emitAction({ sender: currentUser, msg, action: 'client-broadcast' });
+    }
     input.value = '';
   });
 
@@ -312,6 +544,11 @@
     if (!group) return;
     emitAction({ sender: currentUser, group, isPrivate, action: 'cgroupe' });
     nameInput.value = '';
+    document.getElementById('group-create-modal').classList.add('hidden');
+  });
+
+  document.getElementById('close-group-modal').addEventListener('click', () => {
+    document.getElementById('group-create-modal').classList.add('hidden');
   });
 
   document.getElementById('invite-form').addEventListener('submit', (e) => {
@@ -327,8 +564,13 @@
   document.getElementById('btn-download-session').addEventListener('click', () => emitAction({ sender: currentUser, action: 'session-download' }));
   document.getElementById('btn-delete-session').addEventListener('click', () => emitAction({ sender: currentUser, action: 'session-delete' }));
   document.getElementById('btn-logout').addEventListener('click', () => {
-    emitAction({ sender: currentUser, action: 'client-quit' });
+    const activeSocket = socket;
+    if (activeSocket && activeSocket.connected) activeSocket.emit('send', { sender: currentUser, action: 'client-quit' });
+    if (activeSocket) activeSocket.disconnect();
+    socket = null;
+    currentUser = '';
     chatScreen.classList.add('hidden');
     loginScreen.classList.remove('hidden');
+    usernameInput.value = '';
   });
 })();

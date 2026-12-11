@@ -62,7 +62,8 @@ describe('TD6 WebSocket + SQLite + Web UI Server', () => {
     expect(html).to.include('logger.js');
   });
 
-  it('enforces private group invitations, persists messages across reconnect, and manages sessions', async () => {
+  it('enforces private group invitations, persists messages across reconnect, and manages sessions', async function () {
+    this.timeout(10000);
     const alice = await connectSocket(port);
     alice.emit('send', { sender: 'Alice', action: 'client-hello' });
     await alice.nextWhere((m) => m.action === 'server-hello');
@@ -71,9 +72,39 @@ describe('TD6 WebSocket + SQLite + Web UI Server', () => {
     bob.emit('send', { sender: 'Bob', action: 'client-hello' });
     await bob.nextWhere((m) => m.action === 'server-hello');
 
+    const charlie = await connectSocket(port);
+    charlie.emit('send', { sender: 'Charlie', action: 'client-hello' });
+    await charlie.nextWhere((m) => m.action === 'server-hello');
+
+    // Private messages are delivered only to sender and recipient, never to a third user.
+    alice.emit('send', { sender: 'Alice', dest: 'Bob', msg: 'Private only', action: 'client-send' });
+    const privateForBob = await bob.nextWhere((m) => m.action === 'server-send' && m.msg === 'Private only');
+    const privateForAlice = await alice.nextWhere((m) => m.action === 'server-send' && m.msg === 'Private only');
+    expect(privateForBob.dest).to.equal('Bob');
+    expect(privateForAlice.dest).to.equal('Bob');
+    const leakedToCharlie = await new Promise((resolve) => {
+      const listener = (message) => {
+        if (message.action === 'server-send' && message.msg === 'Private only') {
+          clearTimeout(timer);
+          charlie.off('message', listener);
+          resolve(true);
+        }
+      };
+      const timer = setTimeout(() => {
+        charlie.off('message', listener);
+        resolve(false);
+      }, 250);
+      charlie.on('message', listener);
+    });
+    expect(leakedToCharlie).to.equal(false);
+
     // Private group: Bob cannot join without invitation
     alice.emit('send', { sender: 'Alice', group: 'secret-team', isPrivate: true, action: 'cgroupe' });
     await alice.nextWhere((m) => m.action === 'cgroupe');
+
+    charlie.emit('send', { sender: 'Charlie', action: 'groups' });
+    const charlieGroups = await charlie.nextWhere((m) => m.action === 'groups');
+    expect(charlieGroups.groups.map((g) => g.name)).to.not.include('secret-team');
 
     bob.emit('send', { sender: 'Bob', group: 'secret-team', action: 'join' });
     const denied = await bob.nextWhere((m) => m.type === 'error');
@@ -81,7 +112,10 @@ describe('TD6 WebSocket + SQLite + Web UI Server', () => {
 
     // Alice invites Bob -> Bob can now join and receive group message
     alice.emit('send', { sender: 'Alice', group: 'secret-team', dest: 'Bob', action: 'invite' });
-    await bob.nextWhere((m) => m.action === 'group-invited');
+    const invitation = await bob.nextWhere((m) => m.action === 'group-invited');
+    expect(invitation.type).to.equal('group-invitation');
+    expect(invitation.invitation).to.equal(true);
+    expect(invitation.group).to.equal('secret-team');
 
     bob.emit('send', { sender: 'Bob', group: 'secret-team', action: 'join' });
     await bob.nextWhere((m) => m.action === 'join');
@@ -89,6 +123,19 @@ describe('TD6 WebSocket + SQLite + Web UI Server', () => {
     alice.emit('send', { sender: 'Alice', group: 'secret-team', msg: 'Hello privé!', action: 'gbroadcast' });
     const gmsg = await bob.nextWhere((m) => m.action === 'gbroadcast');
     expect(gmsg.msg).to.equal('Hello privé!');
+
+    // Invitation refusal removes the pending invitation and does not add Charlie
+    alice.emit('send', { sender: 'Alice', group: 'secret-team', dest: 'Charlie', action: 'invite' });
+    await charlie.nextWhere((m) => m.action === 'group-invited');
+    charlie.emit('send', { sender: 'Charlie', group: 'secret-team', action: 'decline-invite' });
+    await charlie.nextWhere((m) => m.action === 'invitation-declined');
+    await alice.nextWhere((m) => m.action === 'invitation-declined');
+    charlie.emit('send', { sender: 'Charlie', group: 'secret-team', action: 'join' });
+    const declinedJoin = await charlie.nextWhere((m) => m.type === 'error');
+    expect(declinedJoin.msg).to.include('privé');
+    charlie.emit('send', { sender: 'Charlie', group: 'secret-team', action: 'msgs' });
+    const hiddenHistory = await charlie.nextWhere((m) => m.type === 'error');
+    expect(hiddenHistory.msg).to.include('membre');
 
     // Save & download session
     bob.emit('send', { sender: 'Bob', action: 'session-save' });
@@ -117,5 +164,6 @@ describe('TD6 WebSocket + SQLite + Web UI Server', () => {
 
     alice.close();
     bob2.close();
+    charlie.close();
   });
 });
