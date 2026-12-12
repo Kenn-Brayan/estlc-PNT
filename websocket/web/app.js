@@ -9,6 +9,8 @@
   let selectedConversation = 'all';
   let conversationFilter = 'all';
   let conversationSearch = '';
+  const unreadConversations = new Set();
+  const favoriteConversations = new Set();
   let messageHistory = [];
 
   const loginScreen = document.getElementById('login-screen');
@@ -47,7 +49,8 @@
     tab.addEventListener('click', () => {
       document.querySelectorAll('.conversation-tabs button').forEach((button) => button.classList.remove('active'));
       tab.classList.add('active');
-      conversationFilter = tab.textContent.trim() === 'Groupes' ? 'groups' : 'all';
+      const label = tab.textContent.trim();
+      conversationFilter = label === 'Groupes' ? 'groups' : label === 'Non lus' ? 'unread' : label === 'Favoris' ? 'favorites' : 'all';
       renderConversationList();
     });
   });
@@ -124,6 +127,7 @@
 
   function appendMessage(message) {
     messageHistory.push(message);
+    if (message.conversationKey && selectedConversation !== message.conversationKey) unreadConversations.add(message.conversationKey);
     renderConversationList();
     if (selectedConversation !== 'all' && !message.title.includes(selectedConversation)) return;
     renderMessage(message);
@@ -131,6 +135,7 @@
 
   function selectConversation(name) {
     selectedConversation = name;
+    unreadConversations.delete(name);
     const isBroadcast = name === 'all';
     if (threadTitleEl) threadTitleEl.textContent = isBroadcast ? 'Broadcast général' : name;
     if (threadStatusEl) threadStatusEl.textContent = isBroadcast ? 'Tout le monde peut voir les messages' : name.startsWith('#') ? 'Membres du groupe uniquement' : 'Conversation privée';
@@ -167,6 +172,8 @@
       if (conversationSearch && !item.name.toLowerCase().includes(conversationSearch)) return;
       const messages = messageHistory.filter((message) => message.title.includes(item.key));
       const latest = messages[messages.length - 1];
+      if (conversationFilter === 'unread' && !unreadConversations.has(item.key)) return;
+      if (conversationFilter === 'favorites' && !favoriteConversations.has(item.key)) return;
       const li = document.createElement('li');
       li.className = `conversation-row ${selectedConversation === item.key ? 'selected' : ''}`;
       li.dataset.kind = item.kind;
@@ -191,7 +198,23 @@
       preview.className = 'conversation-preview';
       preview.textContent = latest?.text || (item.kind === 'group' ? 'Groupe de discussion' : 'En ligne');
       content.append(top, preview);
-      li.append(avatar, content);
+      const favorite = document.createElement('button');
+      favorite.className = `conversation-favorite ${favoriteConversations.has(item.key) ? 'active' : ''}`;
+      favorite.textContent = favoriteConversations.has(item.key) ? '★' : '☆';
+      favorite.title = 'Ajouter aux favoris';
+      favorite.onclick = (event) => {
+        event.stopPropagation();
+        if (favoriteConversations.has(item.key)) favoriteConversations.delete(item.key);
+        else favoriteConversations.add(item.key);
+        renderConversationList();
+      };
+      if (unreadConversations.has(item.key)) {
+        const unread = document.createElement('span');
+        unread.className = 'unread-badge';
+        unread.textContent = '•';
+        top.appendChild(unread);
+      }
+      li.append(avatar, content, favorite);
       usersListEl.appendChild(li);
     });
   }
@@ -305,11 +328,11 @@
     renderUsers(onlineUsers);
     (session.messages || []).forEach((m) => {
       if (m.kind === 'private') {
-        appendMessage({ kind: m.sender === currentUser ? 'private mine' : 'private', title: `[PRIVÉ Restauré] ${m.sender} -> ${m.recipient}`, text: m.content, timestamp: m.created_at });
+        appendMessage({ kind: m.sender === currentUser ? 'private mine' : 'private', conversationKey: m.sender === currentUser ? m.recipient : m.sender, title: `[PRIVÉ Restauré] ${m.sender} -> ${m.recipient}`, text: m.content, timestamp: m.created_at });
       } else if (m.kind === 'group') {
-        appendMessage({ kind: m.sender === currentUser ? 'group mine' : 'group', title: `[#${m.group_name} Restauré] ${m.sender}`, text: m.content, timestamp: m.created_at });
+        appendMessage({ kind: m.sender === currentUser ? 'group mine' : 'group', conversationKey: `#${m.group_name}`, title: `[#${m.group_name} Restauré] ${m.sender}`, text: m.content, timestamp: m.created_at });
       } else {
-        appendMessage({ kind: m.sender === currentUser ? 'broadcast mine' : 'broadcast', title: `[Restauré] ${m.sender}`, text: m.content, timestamp: m.created_at });
+        appendMessage({ kind: m.sender === currentUser ? 'broadcast mine' : 'broadcast', conversationKey: 'all', title: `[Restauré] ${m.sender}`, text: m.content, timestamp: m.created_at });
       }
     });
     (session.invitations || []).forEach((invitation) => {
@@ -325,6 +348,7 @@
   function appendInvitation(data) {
     const message = {
       kind: 'invitation',
+      conversationKey: data.sender,
       title: `[PRIVÉ] ${data.sender}`,
       text: data.msg,
       timestamp: data.timestamp,
@@ -424,17 +448,17 @@
       }
 
       if (data.action === 'server-broadcast') {
-        appendMessage({ kind: data.sender === currentUser ? 'broadcast mine' : 'broadcast', title: data.sender, text: data.msg, timestamp: data.timestamp });
+        appendMessage({ kind: data.sender === currentUser ? 'broadcast mine' : 'broadcast', conversationKey: 'all', title: data.sender, text: data.msg, timestamp: data.timestamp });
         return;
       }
 
       if (data.action === 'server-send') {
-        appendMessage({ kind: data.sender === currentUser ? 'private mine' : 'private', title: `[PRIVÉ] ${data.sender} → ${data.dest}`, text: data.msg, timestamp: data.timestamp });
+        appendMessage({ kind: data.sender === currentUser ? 'private mine' : 'private', conversationKey: data.sender === currentUser ? data.dest : data.sender, title: `[PRIVÉ] ${data.sender} → ${data.dest}`, text: data.msg, timestamp: data.timestamp });
         return;
       }
 
       if (data.action === 'gbroadcast') {
-        appendMessage({ kind: data.sender === currentUser ? 'group mine' : 'group', title: `[#${data.group}] ${data.sender}`, text: data.msg, timestamp: data.timestamp });
+        appendMessage({ kind: data.sender === currentUser ? 'group mine' : 'group', conversationKey: `#${data.group}`, title: `[#${data.group}] ${data.sender}`, text: data.msg, timestamp: data.timestamp });
         return;
       }
 
