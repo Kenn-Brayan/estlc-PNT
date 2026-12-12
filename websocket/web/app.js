@@ -9,6 +9,8 @@
   let selectedConversation = 'all';
   let conversationFilter = 'all';
   let conversationSearch = '';
+  let logoutTimer = null;
+  let loggingOut = false;
   const unreadConversations = new Set();
   const favoriteConversations = new Set();
   const invitationStates = new Map();
@@ -76,10 +78,47 @@
 
   function showTopNotification(text) {
     if (!notificationBar) return;
+    playNotificationSound();
     notificationBar.textContent = text;
     notificationBar.classList.remove('hidden');
     clearTimeout(showTopNotification.timer);
     showTopNotification.timer = setTimeout(() => notificationBar.classList.add('hidden'), 5000);
+  }
+
+  function playNotificationSound() {
+    try {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContext) return;
+      const context = new AudioContext();
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.type = 'sine';
+      oscillator.frequency.setValueAtTime(520, context.currentTime);
+      oscillator.frequency.exponentialRampToValueAtTime(700, context.currentTime + 0.1);
+      gain.gain.setValueAtTime(0.0001, context.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.035, context.currentTime + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.16);
+      oscillator.connect(gain).connect(context.destination);
+      oscillator.start();
+      oscillator.stop(context.currentTime + 0.17);
+      oscillator.addEventListener('ended', () => context.close());
+    } catch (error) {
+      debug('audio:notification-unavailable', error);
+    }
+  }
+
+  function completeLogout() {
+    clearTimeout(logoutTimer);
+    logoutTimer = null;
+    loggingOut = false;
+    if (socket) socket.disconnect();
+    socket = null;
+    currentUser = '';
+    chatScreen.classList.add('hidden');
+    loginScreen.classList.remove('hidden');
+    document.getElementById('btn-logout').disabled = false;
+    usernameInput.value = '';
+    usernameInput.focus();
   }
 
   function playSendSound() {
@@ -427,6 +466,7 @@
     socket.on('disconnect', () => {
       debug('ws:close');
       setOnlineState(false);
+      if (loggingOut) completeLogout();
     });
 
     socket.on('connect_error', (err) => {
@@ -552,9 +592,7 @@
       }
 
       if (data.action === 'server-quit') {
-        socket.disconnect();
-        chatScreen.classList.add('hidden');
-        loginScreen.classList.remove('hidden');
+        completeLogout();
         return;
       }
 
@@ -645,12 +683,10 @@
   document.getElementById('btn-delete-session').addEventListener('click', () => emitAction({ sender: currentUser, action: 'session-delete' }));
   document.getElementById('btn-logout').addEventListener('click', () => {
     const activeSocket = socket;
-    if (activeSocket && activeSocket.connected) activeSocket.emit('send', { sender: currentUser, action: 'client-quit' });
-    if (activeSocket) activeSocket.disconnect();
-    socket = null;
-    currentUser = '';
-    chatScreen.classList.add('hidden');
-    loginScreen.classList.remove('hidden');
-    usernameInput.value = '';
+    if (!activeSocket || !activeSocket.connected) return completeLogout();
+    loggingOut = true;
+    document.getElementById('btn-logout').disabled = true;
+    activeSocket.emit('send', { sender: currentUser, action: 'client-quit' });
+    logoutTimer = setTimeout(completeLogout, 1200);
   });
 })();
