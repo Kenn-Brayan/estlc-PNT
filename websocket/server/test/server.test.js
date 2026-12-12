@@ -169,4 +169,49 @@ describe('TD6 WebSocket + SQLite + Web UI Server', () => {
     bob2.close();
     charlie.close();
   });
+
+  it('supports public groups and owner moderation rules', async function () {
+    this.timeout(10000);
+    const owner = await connectSocket(port);
+    owner.emit('send', { sender: 'Owner', action: 'client-hello' });
+    await owner.nextWhere((m) => m.action === 'server-hello');
+
+    const member = await connectSocket(port);
+    member.emit('send', { sender: 'Member', action: 'client-hello' });
+    await member.nextWhere((m) => m.action === 'server-hello');
+
+    owner.emit('send', { sender: 'Owner', group: 'public-team', isPrivate: false, action: 'cgroupe' });
+    await owner.nextWhere((m) => m.action === 'cgroupe');
+
+    member.emit('send', { sender: 'Member', action: 'groups' });
+    const visible = await member.nextWhere((m) => m.action === 'groups');
+    expect(visible.groups.map((g) => g.name)).to.include('public-team');
+
+    member.emit('send', { sender: 'Member', group: 'public-team', action: 'join' });
+    await member.nextWhere((m) => m.action === 'join');
+
+    owner.emit('send', { sender: 'Owner', group: 'public-team', dest: 'Member', reason: 'test kick', action: 'kick' });
+    await owner.nextWhere((m) => m.action === 'kick');
+    await member.nextWhere((m) => m.action === 'kicked');
+
+    member.emit('send', { sender: 'Member', group: 'public-team', msg: 'must fail', action: 'gbroadcast' });
+    const notMember = await member.nextWhere((m) => m.type === 'error');
+    expect(notMember.msg).to.include('membre');
+
+    owner.emit('send', { sender: 'Owner', group: 'public-team', dest: 'Member', reason: 'test ban', action: 'ban' });
+    await owner.nextWhere((m) => m.action === 'ban');
+    await member.nextWhere((m) => m.action === 'banned');
+
+    member.emit('send', { sender: 'Member', group: 'public-team', action: 'join' });
+    const banned = await member.nextWhere((m) => m.type === 'error');
+    expect(banned.msg).to.include('banni');
+
+    owner.emit('send', { sender: 'Owner', group: 'public-team', dest: 'Member', action: 'unban' });
+    await owner.nextWhere((m) => m.action === 'unban');
+    member.emit('send', { sender: 'Member', group: 'public-team', action: 'join' });
+    await member.nextWhere((m) => m.action === 'join');
+
+    owner.close();
+    member.close();
+  });
 });
