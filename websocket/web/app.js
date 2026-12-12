@@ -11,6 +11,7 @@
   let conversationSearch = '';
   const unreadConversations = new Set();
   const favoriteConversations = new Set();
+  const invitationStates = new Map();
   let messageHistory = [];
 
   const loginScreen = document.getElementById('login-screen');
@@ -81,6 +82,47 @@
     showTopNotification.timer = setTimeout(() => notificationBar.classList.add('hidden'), 5000);
   }
 
+  function playSendSound() {
+    try {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContext) return;
+      const context = new AudioContext();
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.type = 'sine';
+      oscillator.frequency.setValueAtTime(640, context.currentTime);
+      oscillator.frequency.exponentialRampToValueAtTime(880, context.currentTime + 0.08);
+      gain.gain.setValueAtTime(0.0001, context.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.045, context.currentTime + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.12);
+      oscillator.connect(gain).connect(context.destination);
+      oscillator.start();
+      oscillator.stop(context.currentTime + 0.13);
+      oscillator.addEventListener('ended', () => context.close());
+    } catch (error) {
+      debug('audio:send-unavailable', error);
+    }
+  }
+
+  function updateInvitationCards(group, state) {
+    invitationStates.set(group, state);
+    document.querySelectorAll(`[data-invitation-group="${CSS.escape(group)}"]`).forEach((card) => {
+      const accept = card.querySelector('[data-invitation-action="accept"]');
+      const decline = card.querySelector('[data-invitation-action="decline"]');
+      if (!accept || !decline) return;
+      const resolved = state === 'accepted' || state === 'declined';
+      accept.disabled = resolved;
+      decline.disabled = resolved;
+      if (state === 'accepted') {
+        accept.textContent = 'Acceptée';
+        decline.textContent = 'Refus désactivé';
+      } else if (state === 'declined') {
+        accept.textContent = 'Acceptation désactivée';
+        decline.textContent = 'Refusée';
+      }
+    });
+  }
+
   function setOnlineState(isOnline) {
     statusIndicator.classList.toggle('online', isOnline);
     statusIndicator.classList.toggle('offline', !isOnline);
@@ -90,6 +132,7 @@
   function renderMessage({ kind = 'broadcast', title, text, timestamp, invitation }) {
     const card = document.createElement('div');
     card.className = `msg-card ${kind}`;
+    if (kind === 'invitation' && invitation) card.dataset.invitationGroup = invitation.group;
     const time = timestamp ? new Date(timestamp).toLocaleTimeString() : new Date().toLocaleTimeString();
 
     const meta = document.createElement('div');
@@ -107,19 +150,22 @@
       const accept = document.createElement('button');
       accept.className = 'primary-button small';
       accept.textContent = 'Accepter';
+      accept.dataset.invitationAction = 'accept';
       accept.onclick = () => {
         emitAction({ sender: currentUser, group: invitation.group, action: 'join' });
-        accept.disabled = true;
+        updateInvitationCards(invitation.group, 'accepted');
       };
       const decline = document.createElement('button');
       decline.className = 'ghost-button';
       decline.textContent = 'Refuser';
+      decline.dataset.invitationAction = 'decline';
       decline.onclick = () => {
         emitAction({ sender: currentUser, group: invitation.group, action: 'decline-invite' });
-        decline.disabled = true;
+        updateInvitationCards(invitation.group, 'declined');
       };
       actions.append(accept, decline);
       card.appendChild(actions);
+      if (invitationStates.has(invitation.group)) updateInvitationCards(invitation.group, invitationStates.get(invitation.group));
     }
     timelineEl.appendChild(card);
     timelineEl.scrollTop = timelineEl.scrollHeight;
@@ -469,6 +515,7 @@
           showTopNotification(data.msg);
         }
         if (data.action === 'join' && Array.isArray(data.messages)) {
+          if (data.group) updateInvitationCards(data.group, 'accepted');
           data.messages.forEach((m) => appendMessage({ kind: 'group', title: `[#${data.group}] ${m.sender}`, text: m.msg, timestamp: m.timestamp }));
         }
         return;
@@ -482,6 +529,7 @@
       }
 
       if (data.action === 'group-invited' || data.action === 'group-created' || data.action === 'leave' || data.action === 'invitation-declined') {
+        if (data.action === 'invitation-declined' && data.group) updateInvitationCards(data.group, 'declined');
         emitAction({ sender: currentUser, action: 'groups' });
         if (data.msg) {
           appendMessage({ kind: 'system', title: 'Groupes', text: data.msg, timestamp: data.timestamp });
@@ -542,6 +590,7 @@
     } else {
       emitAction({ sender: currentUser, msg, action: 'client-broadcast' });
     }
+    playSendSound();
     input.value = '';
   });
 
@@ -552,6 +601,7 @@
     const msg = input.value.trim();
     if (!dest || !msg) return showToast('Sélectionnez un destinataire et tapez un message', 'error');
     emitAction({ sender: currentUser, dest, msg, action: 'client-send' });
+    playSendSound();
     input.value = '';
   });
 
@@ -562,6 +612,7 @@
     const msg = input.value.trim();
     if (!group || !msg) return showToast('Rejoignez/sélectionnez un groupe d\'abord', 'error');
     emitAction({ sender: currentUser, group, msg, action: 'gbroadcast' });
+    playSendSound();
     input.value = '';
   });
 
