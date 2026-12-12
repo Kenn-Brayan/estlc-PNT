@@ -9,7 +9,19 @@
 </head>
 <body>
   <section id="login-screen" class="login-wrapper">
-    <div class="login-card"><span class="logo">P</span><p class="kicker">PNT CHAT</p><h1>Bienvenue</h1><p class="muted">Connecte-toi pour retrouver tes discussions.</p><form id="login-form"><label for="username-input">Nom d'utilisateur</label><input id="username-input" type="text" placeholder="Ex. david" required autocomplete="off" /><button class="primary-button" type="submit">Se connecter</button></form><p id="login-error" class="error-text hidden"></p></div>
+    <div class="login-card">
+      <div class="login-visual"><span class="logo">P</span><span class="signal signal-one"></span><span class="signal signal-two"></span><span class="signal signal-three"></span></div>
+      <p class="kicker">PNT CHAT · ESPACE PRIVÉ</p>
+      <h1>Vos conversations,<br /><em>en mouvement.</em></h1>
+      <p class="muted">Une messagerie lumineuse pour échanger en direct, en privé ou avec votre groupe.</p>
+      <form id="login-form">
+        <label for="username-input">Votre identifiant</label>
+        <div class="login-input"><span>＠</span><input id="username-input" type="text" placeholder="Alice, Brian ou Michel" required autocomplete="username" /></div>
+        <button class="primary-button login-submit" type="submit"><span>Entrer dans PNT Chat</span><b>↗</b></button>
+      </form>
+      <p class="login-hint">Pour la démonstration : Alice · Brian · Michel</p>
+      <p id="login-error" class="error-text hidden"></p>
+    </div>
   </section>
   <section id="chat-screen" class="app-layout hidden">
     <header class="app-header"><div class="app-title"><span class="logo small">P</span><strong>PNT Chat</strong></div><label class="search"><span>⌕</span><input id="conversation-search" type="search" placeholder="Rechercher une discussion" /></label><div class="header-actions"><span class="user-chip">@<strong id="current-user"></strong></span><button id="btn-logout" class="round-button" title="Déconnexion">↗</button><span id="status-indicator" class="status-sr"><span class="dot"></span></span><span id="status-text" class="status-sr">Online</span></div></header>

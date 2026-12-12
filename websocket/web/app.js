@@ -11,6 +11,8 @@
   let conversationSearch = '';
   let logoutTimer = null;
   let loggingOut = false;
+  let notificationSoundAt = 0;
+  let audioContext = null;
   const unreadConversations = new Set();
   const favoriteConversations = new Set();
   const invitationStates = new Map();
@@ -21,6 +23,7 @@
   const loginForm = document.getElementById('login-form');
   const usernameInput = document.getElementById('username-input');
   const loginError = document.getElementById('login-error');
+  const loginButton = document.querySelector('#login-form button[type="submit"]');
 
   const statusIndicator = document.getElementById('status-indicator');
   const statusText = document.getElementById('status-text');
@@ -69,11 +72,21 @@
   });
 
   function showToast(text, kind = 'info') {
+    playNotificationSound();
     const el = document.createElement('div');
     el.className = `toast ${kind}`;
     el.textContent = text;
     toastContainer.appendChild(el);
     setTimeout(() => el.remove(), 3500);
+  }
+
+  function setLoginButton(label, disabled) {
+    if (!loginButton) return;
+    loginButton.disabled = disabled;
+    loginButton.classList.toggle('is-loading', disabled);
+    const labelEl = loginButton.querySelector('span');
+    if (labelEl) labelEl.textContent = label;
+    else loginButton.textContent = label;
   }
 
   function showTopNotification(text) {
@@ -85,11 +98,21 @@
     showTopNotification.timer = setTimeout(() => notificationBar.classList.add('hidden'), 5000);
   }
 
+  function getAudioContext() {
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContext) return null;
+    if (!audioContext) audioContext = new AudioContext();
+    if (audioContext.state === 'suspended') audioContext.resume();
+    return audioContext;
+  }
+
   function playNotificationSound() {
     try {
-      const AudioContext = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContext) return;
-      const context = new AudioContext();
+      const now = Date.now();
+      if (now - notificationSoundAt < 120) return;
+      notificationSoundAt = now;
+      const context = getAudioContext();
+      if (!context) return;
       const oscillator = context.createOscillator();
       const gain = context.createGain();
       oscillator.type = 'sine';
@@ -101,7 +124,6 @@
       oscillator.connect(gain).connect(context.destination);
       oscillator.start();
       oscillator.stop(context.currentTime + 0.17);
-      oscillator.addEventListener('ended', () => context.close());
     } catch (error) {
       debug('audio:notification-unavailable', error);
     }
@@ -123,9 +145,8 @@
 
   function playSendSound() {
     try {
-      const AudioContext = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContext) return;
-      const context = new AudioContext();
+      const context = getAudioContext();
+      if (!context) return;
       const oscillator = context.createOscillator();
       const gain = context.createGain();
       oscillator.type = 'sine';
@@ -137,7 +158,6 @@
       oscillator.connect(gain).connect(context.destination);
       oscillator.start();
       oscillator.stop(context.currentTime + 0.13);
-      oscillator.addEventListener('ended', () => context.close());
     } catch (error) {
       debug('audio:send-unavailable', error);
     }
@@ -447,15 +467,24 @@
 
   function connectAndLogin(username) {
     loginError.classList.add('hidden');
+    setLoginButton('Connexion…', true);
     if (socket) socket.disconnect();
     messageHistory = [];
     selectedConversation = 'all';
     if (typeof window.io !== 'function') {
       loginError.textContent = 'Le module de connexion n’est pas chargé. Rechargez la page.';
       loginError.classList.remove('hidden');
+      setLoginButton('Entrer dans PNT Chat', false);
       return;
     }
-    socket = window.io();
+    try {
+      socket = window.io({ transports: ['websocket', 'polling'] });
+    } catch (error) {
+      loginError.textContent = 'Impossible de démarrer la connexion. Vérifiez que le serveur est lancé.';
+      loginError.classList.remove('hidden');
+      setLoginButton('Entrer dans PNT Chat', false);
+      return;
+    }
 
     socket.on('connect', () => {
       debug('ws:open', socket.id);
@@ -472,6 +501,9 @@
     socket.on('connect_error', (err) => {
       debug('ws:error', err);
       setOnlineState(false);
+      loginError.textContent = 'Connexion impossible au serveur. Vérifiez le serveur puis réessayez.';
+      loginError.classList.remove('hidden');
+      setLoginButton('Entrer dans PNT Chat', false);
     });
 
     socket.on('message', (data) => {
@@ -482,6 +514,7 @@
         currentUserEl.textContent = currentUser;
         loginScreen.classList.add('hidden');
         chatScreen.classList.remove('hidden');
+        setLoginButton('Entrer dans PNT Chat', false);
         timelineEl.innerHTML = '';
         renderUsers(data.users);
         renderGroups(data.groups);
@@ -495,6 +528,7 @@
         loginError.textContent = data.msg;
         loginError.classList.remove('hidden');
         socket.disconnect();
+        setLoginButton('Entrer dans PNT Chat', false);
         return;
       }
 
@@ -613,7 +647,10 @@
   loginForm.addEventListener('submit', (e) => {
     e.preventDefault();
     const name = usernameInput.value.trim();
-    if (name) connectAndLogin(name);
+    if (name) {
+      getAudioContext();
+      connectAndLogin(name);
+    }
   });
 
   document.getElementById('broadcast-form').addEventListener('submit', (e) => {
@@ -677,7 +714,7 @@
   });
 
   document.getElementById('btn-refresh-users').addEventListener('click', () => emitAction({ sender: currentUser, action: 'client-list-clients' }));
-  document.getElementById('btn-refresh-groups').addEventListener('click', () => emitAction({ sender: currentUser, action: 'groups' }));
+  document.getElementById('btn-refresh-groups')?.addEventListener('click', () => emitAction({ sender: currentUser, action: 'groups' }));
   document.getElementById('btn-save-session').addEventListener('click', () => emitAction({ sender: currentUser, action: 'session-save' }));
   document.getElementById('btn-download-session').addEventListener('click', () => emitAction({ sender: currentUser, action: 'session-download' }));
   document.getElementById('btn-delete-session').addEventListener('click', () => emitAction({ sender: currentUser, action: 'session-delete' }));
