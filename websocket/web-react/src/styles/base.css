@@ -1,0 +1,40 @@
+/* styles/base.css
+   Variables CSS, reset, boutons et animations partagés.
+   Utilisé par tous les composants via les classes .button, .eyebrow et :root. */
+:root {
+  font-family: 'DM Sans', 'Segoe UI', Arial, sans-serif;
+  color: #172126;
+  background: #f7f8f6;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  --accent: #00a884;
+  --sent: #d9fdd3;
+  --received: #fff;
+  --chat: #efeae2;
+  --header: #f0f2f5;
+  --muted: #667781;
+  --border: #e8edef;
+  --shadow: 0 12px 40px rgba(27, 46, 52, .12);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; min-height: 100vh; font-size: 15px; }
+button, input { font: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .48; }
+button:focus-visible, input:focus-visible { outline: 3px solid rgba(0, 168, 132, .25); outline-offset: 2px; }
+button { cursor: pointer; user-select: none; }
+
+.button { display: inline-flex; min-height: 40px; align-items: center; justify-content: center; gap: 8px; padding: 9px 15px; border: 0; border-radius: 10px; font-weight: 700; transition: transform .18s ease, box-shadow .18s ease, background .18s ease; }
+.button:hover:not(:disabled) { transform: translateY(-1px); }
+.button-primary { background: var(--accent); color: white; box-shadow: 0 5px 13px rgba(0,168,132,.15); }
+.button-primary:hover:not(:disabled) { background: #009879; box-shadow: 0 8px 18px rgba(0,168,132,.22); }
+.button-light { border: 1px solid #e1e8e5; background: #f4f7f5; color: #52636a; }
+
+.eyebrow { color: #6b837d; font-size: 10px; font-weight: 800; letter-spacing: .16em; }
+
+@keyframes panel-in { from { opacity: 0; transform: translateY(6px) scale(.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes drawer-in { from { transform: translateX(24px); opacity: .7; } to { transform: translateX(0); opacity: 1; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes message-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-7px); } to { opacity: 1; transform: translateY(0); } }

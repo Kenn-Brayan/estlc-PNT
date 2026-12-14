@@ -1,0 +1,31 @@
+/* styles/responsive.css
+   Adaptations mobiles (media queries) et accessibilité (mouvement réduit).
+   S'applique à l'ensemble des composants. */
+@media (max-width: 900px) {
+  .app-shell { display: block; }
+  .sidebar,.chat-pane { width: 100%; height: 100dvh; min-height: 0; }
+  .sidebar { border-right: 0; }
+  .chat-pane { display: none; }
+  .app-shell.mobile-thread-open .sidebar { display: none; }
+  .app-shell.mobile-thread-open .chat-pane { display: flex; }
+  .back-button { display: inline-grid; }
+  .message-list { padding: 18px 14px; }
+  .composer { padding: 10px 12px; }
+  .message-bubble { max-width: 88%; }
+}
+@media (max-width: 520px) {
+  .sidebar-header { padding: 0 12px; }
+  .brand-lockup strong { font-size: 14px; }
+  .connection-pill { padding: 6px 7px; font-size: 10px; }
+  .section-title { flex-wrap: wrap; }
+  .chat-header { gap: 8px; padding: 8px 10px; }
+  .thread-status { display: none; }
+  .type-choices { grid-template-columns: 1fr; }
+  .type-choice { min-height: 125px; }
+  .group-modal { padding: 18px; }
+  .raw-drawer { width: 100%; padding: 18px; }
+  .raw-columns { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,*::before,*::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}

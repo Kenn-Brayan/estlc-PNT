@@ -1,6 +1,13 @@
 // websocket/client/client.js
 const socketio = require('socket.io-client');
 const readline = require('readline');
+const {
+  ENCRYPTION_ON,
+  createKeyPair,
+  deriveAesKey,
+  encryptPayload,
+  decryptPayload
+} = require('../server/crypto');
 
 const args = process.argv.slice(2);
 function getArg(flag, fallback) {
@@ -14,9 +21,26 @@ const URL = `http://${HOST}:${PORT}`;
 
 const socket = socketio.connect(URL);
 const rl = readline.createInterface(process.stdin, process.stdout);
+const originalEmit = socket.emit.bind(socket);
 
 let nickname = '';
+let password = '';
+const authMode = args.includes('--register') ? 'create' : 'login';
+let aesKey = null;
+let clientKeyPair = null;
+let keyReady = false;
 let isConnected = false;
+
+socket.emit = (eventName, payload, ...rest) => {
+  if (eventName === 'send' && ENCRYPTION_ON()) {
+    if (!aesKey) {
+      console.error('Échange de clés non terminé.');
+      return socket;
+    }
+    return originalEmit(eventName, encryptPayload(aesKey, payload), ...rest);
+  }
+  return originalEmit(eventName, payload, ...rest);
+};
 
 function printHelp() {
   console.log('\nCommandes disponibles (TD6 Socket.IO):');
@@ -51,7 +75,14 @@ function handleLine(line) {
   } else if (input === 'download;') {
     socket.emit('send', { sender: nickname, action: 'session-download' });
   } else if (input === 'delsession;') {
-    socket.emit('send', { sender: nickname, action: 'session-delete' });
+    rl.question('Supprimer la session, vos groupes créés et leurs messages ? (o/N) ', (answer) => {
+      if (answer.trim().toLowerCase() === 'o' || answer.trim().toLowerCase() === 'oui') {
+        socket.emit('send', { sender: nickname, action: 'session-delete' });
+      } else {
+        console.log('Suppression annulée.');
+      }
+      rl.prompt(true);
+    });
   } else if (input.startsWith('b;')) {
     socket.emit('send', { sender: nickname, msg: input.slice(2), action: 'client-broadcast' });
   } else if (input.startsWith('s;')) {
@@ -99,6 +130,14 @@ function handleLine(line) {
 rl.on('line', handleLine);
 
 socket.on('message', (data) => {
+  if (ENCRYPTION_ON()) {
+    try {
+      data = decryptPayload(aesKey, data);
+    } catch (error) {
+      console.error('Message reçu illisible : échec du déchiffrement.');
+      return;
+    }
+  }
   if (data.event === 'user.connected' || data.action === 'server-hello') {
     isConnected = true;
     console.log(data.msg);
@@ -144,14 +183,55 @@ function main() {
   const cliName = getArg('--name', '');
   if (cliName) {
     nickname = cliName;
-    socket.emit('send', { sender: nickname, action: 'client-hello' });
+    askPasswordAndLogin();
   } else {
-    rl.question('Please enter a nickname: ', (nameInput) => {
+    rl.question('Nom d’utilisateur : ', (nameInput) => {
       nickname = nameInput.trim();
-      socket.emit('send', { sender: nickname, action: 'client-hello' });
-      rl.prompt(true);
+      askPasswordAndLogin();
     });
   }
 }
+
+function askPasswordAndLogin() {
+  rl.question('Mot de passe : ', (input) => {
+    password = input;
+    if (keyReady) sendLogin();
+    else console.log('Échange de clés en cours…');
+  });
+}
+
+function sendLogin() {
+  socket.emit('send', {
+    sender: nickname,
+    password,
+    authMode,
+    action: 'client-hello'
+  });
+  password = '';
+}
+
+socket.on('connect', () => {
+  try {
+    clientKeyPair = createKeyPair();
+    socket.emit('key-exchange', { publicKey: clientKeyPair.publicKey });
+  } catch (error) {
+    console.error('Échec de l’échange de clés ECDH.');
+  }
+});
+
+socket.on('key-exchange', ({ publicKey }) => {
+  try {
+    aesKey = ENCRYPTION_ON() ? deriveAesKey(clientKeyPair.ecdh, publicKey) : null;
+    keyReady = true;
+    if (nickname && password && !isConnected) sendLogin();
+  } catch (error) {
+    console.error('Échec de l’échange de clés ECDH.');
+  }
+});
+
+socket.on('key-exchange-error', ({ msg }) => {
+  keyReady = false;
+  console.error(msg || 'Échange de clés refusé.');
+});
 
 main();

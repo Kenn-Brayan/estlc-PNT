@@ -1,0 +1,24 @@
+/* styles/debug.css
+   Tiroir de diagnostic : événements bruts envoyés/reçus sur le réseau.
+   Utilisé par components/DebugPanel.jsx. */
+.drawer-backdrop { position: fixed; z-index: 20; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(14,26,30,.38); backdrop-filter: blur(3px); animation: fade-in .18s ease-out; }
+.raw-drawer { position: absolute; top: 0; right: 0; display: flex; width: min(520px,96vw); height: 100%; flex-direction: column; padding: 23px; background: #141c21; box-shadow: -14px 0 50px rgba(0,0,0,.24); color: #e6edef; animation: drawer-in .22s ease-out; }
+.drawer-backdrop { display: block; padding: 0; background: rgba(10,18,22,.45); }
+.raw-drawer>header { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-bottom: 20px; flex: 0 0 auto; }
+.raw-drawer h2 { margin: 6px 0 0; font: 700 20px Manrope,sans-serif; color: #f3f7f7; }
+.raw-drawer .eyebrow { color: #8caaa2; }
+.raw-drawer .icon-button { color: #cbd6d9; }
+.raw-actions { flex: 0 0 auto; justify-content: flex-end; gap: 9px; padding-bottom: 14px; border-bottom: 1px solid #2d3a40; }
+.raw-actions .button-light { border-color: #3a484f; background: #263239; color: #e1e8ea; }
+.raw-event-list { display: flex; flex: 1; flex-direction: column; gap: 10px; overflow-y: auto; padding: 15px 3px 15px 0; }
+.raw-event-list pre { width: 100%; }
+.raw-event { flex: 0 0 auto; padding: 13px; border: 1px solid #2e3b41; border-radius: 11px; background: #1c272d; animation: message-in .18s ease-out; }
+.raw-event.out { border-left: 3px solid #4ac4a3; }.raw-event.in { border-left: 3px solid #80a8da; }
+.raw-event-heading { justify-content: space-between; margin-bottom: 9px; color: #a9b8bd; font-size: 11px; }
+.raw-event-heading time { color: #84949a; }.raw-direction { font-weight: 700; }
+.raw-event>strong { color: #d9f4eb; font: 600 12px ui-monospace,monospace; }
+.raw-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.raw-columns label { color: #a9b8bd; font-size: 10px; font-weight: 700; }
+.raw-columns pre { min-width: 0; max-height: 250px; overflow: auto; margin: 5px 0 0; padding: 9px; border-radius: 7px; background: #10171b; color: #c6d4d8; font: 10px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.raw-event pre { max-height: 250px; overflow: auto; margin: 8px 0 0; padding: 10px; border-radius: 7px; background: #10171b; color: #c6d4d8; font: 11px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.raw-drawer .empty-state { color: #dae3e5; }.raw-drawer .empty-state p { color: #9caaaf; }.raw-drawer .empty-icon { background: #253d38; }

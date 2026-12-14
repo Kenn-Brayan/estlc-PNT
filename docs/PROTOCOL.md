@@ -1,17 +1,33 @@
 # PNT Chat — protocole JSON
 
-Tous les échanges applicatifs passent par l’événement Socket.IO `send` et contiennent un objet JSON. Les réponses du serveur sont envoyées par l’événement `message`.
+Les actions métier des clients passent par l’événement Socket.IO `send` et contiennent un objet JSON. L’échange initial de clés utilise `key-exchange`; les réponses applicatives du serveur sont envoyées par `message`.
 
 ## États d’une connexion
 
 Une socket suit ces états :
 
 1. déconnectée ;
-2. connectée mais non identifiée ;
-3. identifiée après `client-hello` ;
-4. quittée après `client-quit`.
+2. connectée, échange ECDH en cours ;
+3. clé AES établie, utilisateur non identifié ;
+4. identifiée après `client-hello` authentifié ;
+5. quittée après `client-quit`.
 
-Le serveur refuse toute action métier avant `client-hello`.
+Le serveur refuse toute action avant l'échange ECDH, ainsi que toute action métier avant `client-hello` authentifié.
+
+## Authentification et chiffrement
+
+L'événement Socket.IO `key-exchange` précède `send`. Les deux côtés génèrent une clé ECDH `prime256v1`/P-256 et échangent leur clé publique non compressée encodée en base64. Ils dérivent la clé AES-256 avec SHA-256 du secret ECDH; le secret partagé n'est jamais transmis.
+
+Les contenus sensibles (`password`, `msg`, `content`, `reason`, `message`, `text`) voyagent sous la forme `{ "iv": "...", "data": "..." }`, avec un IV aléatoire de 16 octets par champ et AES-256-CBC. Les champs nécessaires au routage restent en clair. Le serveur déchiffre à la réception puis chiffre chaque réponse avec la clé propre à la connexion destinataire. Une erreur de déchiffrement rejette le message sans déconnecter la socket.
+
+```json
+{ "action": "client-hello", "sender": "Alice", "authMode": "login",
+  "password": { "iv": "base64...", "data": "base64..." } }
+```
+
+Pour créer un compte, `authMode` vaut `create`. La base ne conserve que `password_hash` (bcrypt); aucun mot de passe en clair n'est écrit dans les logs.
+
+Le chiffrement est actif par défaut. `ENCRYPTION=off` permet une comparaison de trafic en clair; il faut configurer le serveur et le frontend (`VITE_ENCRYPTION=off`) dans le même mode.
 
 ## Modes de conversation
 
@@ -26,7 +42,12 @@ Un message privé n’est jamais un broadcast. Un message de groupe n’est jama
 ## Connexion
 
 ```json
-{ "action": "client-hello", "sender": "Alice" }
+{
+  "action": "client-hello",
+  "sender": "Alice",
+  "authMode": "login",
+  "password": { "iv": "base64...", "data": "base64..." }
+}
 ```
 
 ```json
@@ -68,7 +89,7 @@ Le destinataire reçoit une invitation privée :
 
 ```json
 {
-  "type": "group-invitation",
+  "type": "private",
   "action": "group-invited",
   "group": "pote",
   "sender": "Michel",
@@ -77,6 +98,8 @@ Le destinataire reçoit une invitation privée :
   "invitation": true
 }
 ```
+
+Cette notification est envoyée uniquement au destinataire, dans sa conversation privée avec l'invitant. Elle n'est jamais diffusée dans le broadcast ou un groupe. L'invitation comprend le nom du groupe et les actions Accepter/Refuser côté interface. Un utilisateur invité ne peut envoyer de message au groupe qu'après avoir accepté et rejoint le groupe.
 
 ### Acceptation et refus
 
@@ -121,7 +144,9 @@ Le propriétaire peut utiliser `kick`, `ban` et `unban`. Le serveur vérifie le 
 { "action": "session-delete" }
 ```
 
-Les messages, groupes, invitations et événements nécessaires sont persistés dans SQLite. Une reconnexion avec le même nom restaure l’état enregistré.
+Les messages, groupes, invitations et événements nécessaires sont persistés dans SQLite. Le contenu des messages y est stocké en clair; les mots de passe, eux, ne sont conservés que sous forme de hash bcrypt. Une reconnexion avec le même nom restaure l’état enregistré.
+
+Les limites du chiffrement de transport et les recommandations de déploiement sont décrites dans [SECURITE.md](SECURITE.md).
 
 ## Erreurs
 

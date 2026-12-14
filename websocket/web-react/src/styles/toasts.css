@@ -1,0 +1,7 @@
+/* styles/toasts.css
+   Notifications temporaires en haut à droite de l'écran.
+   Utilisé par components/common.jsx (ToastStack). */
+.toast-stack { position: fixed; z-index: 40; top: 18px; right: 18px; display: flex; width: min(380px,calc(100vw - 32px)); flex-direction: column; gap: 9px; pointer-events: none; }
+.toast i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.toast { display: flex; min-height: 48px; align-items: center; gap: 10px; padding: 11px 14px; border: 1px solid #e5ecea; border-radius: 12px; background: #fff; box-shadow: 0 9px 25px rgba(22,44,47,.15); color: #26383e; font-size: 13px; animation: toast-in .2s ease-out; }
+.toast-error i { background: #d95555; }.toast-join i { background: var(--accent); }.toast-leave i { background: #e09c47; }.toast-success i { background: #008f70; }

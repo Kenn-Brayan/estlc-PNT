@@ -1,0 +1,23 @@
+/* styles/modals.css
+   Fenêtres modales : nouveau groupe et nouvelle discussion.
+   Utilisé par components/NewGroupModal.jsx et NewChatModal.jsx. */
+.modal-backdrop { position: fixed; z-index: 20; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(14,26,30,.38); backdrop-filter: blur(3px); animation: fade-in .18s ease-out; }
+.group-modal { width: min(100%,500px); max-height: min(90vh,700px); overflow: auto; padding: 23px; border: 1px solid rgba(255,255,255,.65); border-radius: 19px; background: white; box-shadow: 0 24px 80px rgba(14,30,35,.25); animation: panel-in .2s ease-out; }
+.group-modal>header { display: flex; align-items: flex-start; justify-content: space-between; gap: 15px; margin-bottom: 20px; }
+.group-modal h2 { margin: 6px 0 0; font: 700 20px Manrope,sans-serif; }
+.type-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.type-choice { display: flex; min-height: 170px; flex-direction: column; align-items: flex-start; gap: 10px; padding: 17px; border: 1px solid #e2e9e7; border-radius: 14px; background: #fff; color: #25373d; text-align: left; transition: transform .18s ease,border-color .18s ease,background .18s ease; }
+.type-choice:hover { transform: translateY(-2px); border-color: var(--accent); background: #f6fbf9; }
+.choice-icon { display: grid; width: 38px; height: 38px; place-items: center; border-radius: 12px; background: #e7f6f0; color: var(--accent); font-size: 20px; }
+.type-choice>strong { font-size: 15px; }.type-choice>span:last-child { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.step-content>label { display: block; margin-bottom: 8px; color: #42545b; font-size: 13px; font-weight: 700; }
+.step-content>input { width: 100%; min-width: 0; padding: 13px 15px; border: 1px solid #dfe6e4; border-radius: 12px; background: #fbfcfb; color: #172126; margin-bottom: 13px; }
+.step-content>input:focus { border-color: var(--accent); outline: 0; box-shadow: 0 0 0 4px rgba(0,168,132,.1); }
+.modal-actions { justify-content: space-between; gap: 10px; margin-top: 15px; }
+.member-list { max-height: 280px; overflow-y: auto; border: 1px solid var(--border); border-radius: 12px; }
+.member-option { display: flex; min-height: 55px; align-items: center; gap: 11px; padding: 8px 12px; border-bottom: 1px solid #f0f2f3; color: #283a40; font-size: 13px; }
+.member-option:last-child { border-bottom: 0; }.member-option span:nth-child(2) { flex: 1; }
+.member-option input { accent-color: var(--accent); }
+.new-chat-modal { width: min(100%,460px); }
+.new-chat-option { width: 100%; border: 0; border-bottom: 1px solid #f0f2f3; background: #fff; text-align: left; cursor: pointer; }
+.new-chat-option:hover { background: #f3f6f5; }

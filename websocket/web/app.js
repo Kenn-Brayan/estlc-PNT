@@ -16,6 +16,7 @@
   const unreadConversations = new Set();
   const favoriteConversations = new Set();
   const invitationStates = new Map();
+  const privateContacts = new Set();
   let messageHistory = [];
 
   const loginScreen = document.getElementById('login-screen');
@@ -44,6 +45,10 @@
   const toastContainer = document.getElementById('toast-container');
   const debugCheckbox = document.getElementById('debug-checkbox');
   const conversationSearchInput = document.getElementById('conversation-search');
+  const memberSearchInput = document.getElementById('member-search');
+  const memberChecklist = document.getElementById('member-checklist');
+  let newGroupPrivate = null;
+  let pendingGroupInvites = [];
 
   debugCheckbox.checked = isDebugEnabled();
   debugCheckbox.addEventListener('change', () => {
@@ -57,6 +62,7 @@
       tab.classList.add('active');
       const label = tab.textContent.trim();
       conversationFilter = label === 'Groupes' ? 'groups' : label === 'Non lus' ? 'unread' : label === 'Favoris' ? 'favorites' : 'all';
+      onlineUsers.filter((user) => user !== currentUser).forEach((user) => privateContacts.add(user));
       renderConversationList();
     });
   });
@@ -65,6 +71,30 @@
     selectConversation('all');
     renderConversationList();
   });
+
+  document.getElementById('open-group-modal').addEventListener('click', () => {
+    pendingGroupInvites = [];
+    document.getElementById('group-create-modal').classList.remove('hidden');
+    showGroupStep(1);
+  });
+  document.getElementById('close-group-modal').addEventListener('click', closeGroupModal);
+  document.querySelectorAll('[data-group-private]').forEach((button) => {
+    button.addEventListener('click', () => {
+      newGroupPrivate = button.dataset.groupPrivate === 'true';
+      showGroupStep(2);
+      document.getElementById('new-group-name').focus();
+    });
+  });
+  document.getElementById('group-step-back-1').addEventListener('click', () => showGroupStep(1));
+  document.getElementById('group-step-next-2').addEventListener('click', () => {
+    const name = document.getElementById('new-group-name').value.trim();
+    if (!name) return showToast('Saisissez un nom de groupe', 'error');
+    renderMemberChecklist();
+    showGroupStep(3);
+  });
+  document.getElementById('group-step-back-2').addEventListener('click', () => showGroupStep(2));
+  document.getElementById('create-group-submit').addEventListener('click', createGroup);
+  memberSearchInput.addEventListener('input', renderMemberChecklist);
 
   conversationSearchInput?.addEventListener('input', () => {
     conversationSearch = conversationSearchInput.value.trim().toLowerCase();
@@ -87,6 +117,51 @@
     const labelEl = loginButton.querySelector('span');
     if (labelEl) labelEl.textContent = label;
     else loginButton.textContent = label;
+  }
+
+  function showGroupStep(step) {
+    document.querySelectorAll('.group-step').forEach((element, index) => {
+      element.classList.toggle('hidden', index + 1 !== step);
+    });
+    document.getElementById('group-step-title').textContent = `Nouveau groupe · ${step}/3`;
+  }
+
+  function closeGroupModal() {
+    document.getElementById('group-create-modal').classList.add('hidden');
+    document.getElementById('new-group-name').value = '';
+    memberSearchInput.value = '';
+    newGroupPrivate = null;
+    showGroupStep(1);
+  }
+
+  function renderMemberChecklist() {
+    memberChecklist.innerHTML = '';
+    const search = memberSearchInput.value.trim().toLowerCase();
+    onlineUsers.filter((user) => user !== currentUser && user.toLowerCase().includes(search)).forEach((user) => {
+      const label = document.createElement('label');
+      label.className = 'member-option';
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.value = user;
+      const name = document.createElement('span');
+      name.textContent = user;
+      label.append(checkbox, name);
+      memberChecklist.appendChild(label);
+    });
+    if (!memberChecklist.childElementCount) {
+      const empty = document.createElement('p');
+      empty.className = 'member-empty';
+      empty.textContent = search ? 'Aucun membre trouvé.' : 'Aucun autre utilisateur connecté.';
+      memberChecklist.appendChild(empty);
+    }
+  }
+
+  function createGroup() {
+    const group = document.getElementById('new-group-name').value.trim();
+    if (!group || newGroupPrivate === null) return;
+    pendingGroupInvites = [...memberChecklist.querySelectorAll('input:checked')].map((checkbox) => checkbox.value);
+    emitAction({ sender: currentUser, group, isPrivate: newGroupPrivate, action: 'cgroupe' });
+    closeGroupModal();
   }
 
   function showTopNotification(text) {
@@ -234,8 +309,13 @@
     messageHistory.push(message);
     if (message.conversationKey && selectedConversation !== message.conversationKey) unreadConversations.add(message.conversationKey);
     renderConversationList();
-    if (selectedConversation !== 'all' && !message.title.includes(selectedConversation)) return;
+    if (!isMessageInConversation(message, selectedConversation)) return;
     renderMessage(message);
+  }
+
+  function isMessageInConversation(message, conversation) {
+    if (conversation === 'all') return message.kind === 'broadcast' || message.kind === 'broadcast mine';
+    return message.conversationKey === conversation;
   }
 
   function selectConversation(name) {
@@ -260,22 +340,23 @@
     else if (name !== 'all') privateDestEl.value = name;
     timelineEl.innerHTML = '';
     messageHistory
-      .filter((message) => selectedConversation === 'all' || message.title.includes(selectedConversation))
+      .filter((message) => isMessageInConversation(message, selectedConversation))
       .forEach(renderMessage);
-    document.querySelector('.thread-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const composerInput = document.getElementById('broadcast-input');
+    composerInput.placeholder = isBroadcast ? 'Écrire un message à tout le monde…' : name.startsWith('#') ? `Écrire dans ${name}…` : `Écrire à ${name}…`;
   }
 
   function renderConversationList() {
     usersListEl.innerHTML = '';
     const items = [
-      ...onlineUsers.filter((user) => user !== currentUser).map((user) => ({ key: user, name: user, kind: 'private' })),
+      ...Array.from(new Set([...privateContacts, ...onlineUsers.filter((user) => user !== currentUser)]), (user) => ({ key: user, name: user, kind: 'private' })),
       ...visibleGroups.map((group) => ({ key: `#${group.name}`, name: group.name, kind: 'group' }))
     ];
 
     items.forEach((item) => {
       if (conversationFilter === 'groups' && item.kind !== 'group') return;
       if (conversationSearch && !item.name.toLowerCase().includes(conversationSearch)) return;
-      const messages = messageHistory.filter((message) => message.title.includes(item.key));
+      const messages = messageHistory.filter((message) => message.conversationKey === item.key);
       const latest = messages[messages.length - 1];
       if (conversationFilter === 'unread' && !unreadConversations.has(item.key)) return;
       if (conversationFilter === 'favorites' && !favoriteConversations.has(item.key)) return;
@@ -290,6 +371,11 @@
       const avatar = document.createElement('span');
       avatar.className = `conversation-avatar ${item.kind}`;
       avatar.textContent = item.kind === 'group' ? '#' : item.name.slice(0, 1).toUpperCase();
+      if (item.kind === 'private') {
+        const presence = document.createElement('span');
+        presence.className = `presence-dot ${onlineUsers.includes(item.name) ? 'online' : 'offline'}`;
+        avatar.appendChild(presence);
+      }
       const content = document.createElement('span');
       content.className = 'conversation-content';
       const top = document.createElement('span');
@@ -313,13 +399,14 @@
         else favoriteConversations.add(item.key);
         renderConversationList();
       };
+      li.append(avatar, content, favorite);
       if (unreadConversations.has(item.key)) {
         const unread = document.createElement('span');
         unread.className = 'unread-badge';
         unread.textContent = '•';
-        top.appendChild(unread);
+        unread.setAttribute('aria-label', 'Messages non lus');
+        li.appendChild(unread);
       }
-      li.append(avatar, content, favorite);
       usersListEl.appendChild(li);
     });
   }
@@ -382,10 +469,12 @@
     groupDestEl.innerHTML = '';
 
     visibleGroups.forEach((g) => {
+      if (g.is_private && !g.isMember) return;
       const li = document.createElement('li');
       li.className = 'group-avatar';
       const label = document.createElement('span');
-      label.textContent = `${g.name} (${g.is_private ? 'Privé' : 'Public'})`;
+      label.className = 'group-avatar-name';
+      label.textContent = g.name;
       li.title = `Ouvrir le groupe ${g.name}`;
       li.addEventListener('click', () => selectConversation(`#${g.name}`));
 
@@ -405,8 +494,10 @@
         actionBtn.onclick = () => emitAction({ sender: currentUser, group: g.name, action: 'join' });
       }
 
-      li.appendChild(label);
-      li.appendChild(actionBtn);
+      const avatar = document.createElement('span');
+      avatar.className = 'group-avatar-image';
+      avatar.textContent = g.name.slice(0, 1).toUpperCase();
+      li.append(avatar, label, actionBtn);
       groupsListEl.appendChild(li);
     });
     renderConversationList();
@@ -420,23 +511,23 @@
 
   function restoreSessionMessages(session) {
     if (!session) return;
-    const contacts = new Set(onlineUsers);
     (session.messages || []).forEach((message) => {
-      [message.sender, message.recipient].forEach((name) => {
-        if (name && name !== currentUser) contacts.add(name);
-      });
+      if (message.kind === 'private') {
+        const contact = message.sender === currentUser ? message.recipient : message.sender;
+        if (contact && contact !== currentUser) privateContacts.add(contact);
+      }
     });
     (session.invitations || []).forEach((invitation) => {
       if (invitation.invited_by && invitation.invited_by !== currentUser) contacts.add(invitation.invited_by);
     });
-    onlineUsers = [...contacts];
-    renderUsers(onlineUsers);
     (session.messages || []).forEach((m) => {
       if (m.kind === 'private') {
+        const contact = m.sender === currentUser ? m.recipient : m.sender;
+        if (contact) privateContacts.add(contact);
         appendMessage({ kind: m.sender === currentUser ? 'private mine' : 'private', conversationKey: m.sender === currentUser ? m.recipient : m.sender, title: `[PRIVÉ Restauré] ${m.sender} -> ${m.recipient}`, text: m.content, timestamp: m.created_at });
       } else if (m.kind === 'group') {
         appendMessage({ kind: m.sender === currentUser ? 'group mine' : 'group', conversationKey: `#${m.group_name}`, title: `[#${m.group_name} Restauré] ${m.sender}`, text: m.content, timestamp: m.created_at });
-      } else {
+      } else if (m.kind === 'broadcast') {
         appendMessage({ kind: m.sender === currentUser ? 'broadcast mine' : 'broadcast', conversationKey: 'all', title: `[Restauré] ${m.sender}`, text: m.content, timestamp: m.created_at });
       }
     });
@@ -451,11 +542,12 @@
   }
 
   function appendInvitation(data) {
+    if (data.sender && data.sender !== currentUser) privateContacts.add(data.sender);
     const message = {
       kind: 'invitation',
       conversationKey: data.sender,
       title: `[PRIVÉ] ${data.sender}`,
-      text: data.msg,
+      text: `Invitation au groupe « ${data.group} »`,
       timestamp: data.timestamp,
       invitation: { group: data.group }
     };
@@ -573,6 +665,7 @@
       }
 
       if (data.action === 'server-send') {
+        privateContacts.add(data.sender === currentUser ? data.dest : data.sender);
         appendMessage({ kind: data.sender === currentUser ? 'private mine' : 'private', conversationKey: data.sender === currentUser ? data.dest : data.sender, title: `[PRIVÉ] ${data.sender} → ${data.dest}`, text: data.msg, timestamp: data.timestamp });
         return;
       }
@@ -584,13 +677,15 @@
 
       if (data.action === 'groups' || data.action === 'cgroupe' || data.action === 'join') {
         if (data.groups) renderGroups(data.groups);
-        if (data.msg) {
-          appendMessage({ kind: 'system', title: 'Groupes', text: data.msg, timestamp: data.timestamp });
-          showTopNotification(data.msg);
+        if (data.msg) showToast(data.msg, 'success');
+        if (data.action === 'cgroupe' && pendingGroupInvites.length) {
+          pendingGroupInvites.forEach((dest) => emitAction({ sender: currentUser, group: data.group, dest, action: 'invite' }));
+          pendingGroupInvites = [];
         }
         if (data.action === 'join' && Array.isArray(data.messages)) {
           if (data.group) updateInvitationCards(data.group, 'accepted');
-          data.messages.forEach((m) => appendMessage({ kind: 'group', title: `[#${data.group}] ${m.sender}`, text: m.msg, timestamp: m.timestamp }));
+          data.messages.forEach((m) => appendMessage({ kind: m.sender === currentUser ? 'group mine' : 'group', conversationKey: `#${data.group}`, title: `[#${data.group}] ${m.sender}`, text: m.msg, timestamp: m.timestamp }));
+          selectConversation(`#${data.group}`);
         }
         return;
       }
@@ -605,11 +700,7 @@
       if (data.action === 'group-invited' || data.action === 'group-created' || data.action === 'leave' || data.action === 'invitation-declined') {
         if (data.action === 'invitation-declined' && data.group) updateInvitationCards(data.group, 'declined');
         emitAction({ sender: currentUser, action: 'groups' });
-        if (data.msg) {
-          appendMessage({ kind: 'system', title: 'Groupes', text: data.msg, timestamp: data.timestamp });
-          showTopNotification(data.msg);
-          showToast(data.msg);
-        }
+        if (data.msg) showToast(data.msg, 'success');
         return;
       }
 
@@ -631,14 +722,13 @@
       }
 
       if (data.type === 'error' || data.status === 'error') {
-        appendMessage({ kind: 'error', title: 'Erreur', text: data.msg || data.message, timestamp: data.timestamp });
+        if (data.action === 'cgroupe') pendingGroupInvites = [];
         showTopNotification(data.msg || data.message);
         showToast(data.msg || data.message, 'error');
         return;
       }
 
       if (data.msg) {
-        appendMessage({ kind: 'system', title: 'Info', text: data.msg, timestamp: data.timestamp });
         showToast(data.msg, 'success');
       }
     });
@@ -658,12 +748,12 @@
     const input = document.getElementById('broadcast-input');
     const msg = input.value.trim();
     if (!msg) return;
-    if (selectedConversation.startsWith('#')) {
-      emitAction({ sender: currentUser, group: selectedConversation.slice(1), msg, action: 'gbroadcast' });
-    } else if (selectedConversation !== 'all') {
-      emitAction({ sender: currentUser, dest: selectedConversation, msg, action: 'client-send' });
-    } else {
+    if (selectedConversation === 'all') {
       emitAction({ sender: currentUser, msg, action: 'client-broadcast' });
+    } else if (selectedConversation.startsWith('#')) {
+      emitAction({ sender: currentUser, group: selectedConversation.slice(1), msg, action: 'gbroadcast' });
+    } else {
+      emitAction({ sender: currentUser, dest: selectedConversation, msg, action: 'client-send' });
     }
     playSendSound();
     input.value = '';
@@ -689,21 +779,6 @@
     emitAction({ sender: currentUser, group, msg, action: 'gbroadcast' });
     playSendSound();
     input.value = '';
-  });
-
-  document.getElementById('create-group-form').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const nameInput = document.getElementById('new-group-name');
-    const isPrivate = document.getElementById('new-group-private').checked;
-    const group = nameInput.value.trim();
-    if (!group) return;
-    emitAction({ sender: currentUser, group, isPrivate, action: 'cgroupe' });
-    nameInput.value = '';
-    document.getElementById('group-create-modal').classList.add('hidden');
-  });
-
-  document.getElementById('close-group-modal').addEventListener('click', () => {
-    document.getElementById('group-create-modal').classList.add('hidden');
   });
 
   document.getElementById('invite-form').addEventListener('submit', (e) => {

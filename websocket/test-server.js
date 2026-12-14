@@ -1,3 +1,6 @@
+// websocket/test-server.js
+// Script manuel de test client Socket.IO (5 messages reçus).
+// Utilise le serveur server/server.js et socket.io-client.
 /******************************************
  * Receive 5 messages
  *

@@ -24,12 +24,34 @@
     </div>
   </section>
   <section id="chat-screen" class="app-layout hidden">
-    <header class="app-header"><div class="app-title"><span class="logo small">P</span><strong>PNT Chat</strong></div><label class="search"><span>⌕</span><input id="conversation-search" type="search" placeholder="Rechercher une discussion" /></label><div class="header-actions"><span class="user-chip">@<strong id="current-user"></strong></span><button id="btn-logout" class="round-button" title="Déconnexion">↗</button><span id="status-indicator" class="status-sr"><span class="dot"></span></span><span id="status-text" class="status-sr">Online</span></div></header>
     <main class="messenger-shell">
       <aside class="conversation-panel">
-        <div class="panel-heading"><div><p class="kicker">MESSAGERIE</p><h2>Discussions</h2></div><button id="btn-refresh-users" class="ghost-button">Actualiser</button></div>
-        <div class="group-rail"><button id="broadcast-mode" class="broadcast-mode active" type="button"><span>◎</span><small>Broadcast</small></button><button class="add-story" type="button" onclick="document.getElementById('group-create-modal').classList.remove('hidden'); document.getElementById('new-group-name').focus()"><span>+</span><small>Nouveau</small></button><div id="groups-list" class="group-avatars"></div></div>
-        <div id="group-create-modal" class="group-create-modal hidden"><div class="modal-heading"><strong>Nouveau groupe</strong><button id="close-group-modal" class="ghost-button" type="button">Fermer</button></div><form id="create-group-form"><input id="new-group-name" type="text" placeholder="Nom du groupe" required /><label class="private-check"><input id="new-group-private" type="checkbox" /> Privé</label><button class="primary-button small" type="submit">Créer</button></form></div><form id="invite-form" class="invite-form"><input id="invite-group" placeholder="Groupe" required /><input id="invite-user" placeholder="Membre" required /><button class="ghost-button" type="submit">Inviter</button></form><div id="group-manage" class="group-manage hidden"><div id="group-owner" class="group-owner"></div><div id="group-members" class="group-members"></div></div>
+        <header class="app-header"><div class="app-title"><span class="logo small">P</span><strong>PNT Chat</strong></div><div class="header-actions"><span class="user-chip">@<strong id="current-user"></strong></span><span class="connection-status"><span id="status-indicator" class="status-dot"></span><span id="status-text">Online</span></span><button id="btn-logout" class="round-button" title="Déconnexion">↗</button></div></header>
+        <label class="search"><span>⌕</span><input id="conversation-search" type="search" placeholder="Rechercher une discussion" /></label>
+        <div class="panel-heading"><div><p class="kicker">MESSAGERIE</p><h2>Discussions</h2></div><button id="broadcast-mode" class="broadcast-mode active" type="button"><span>◎</span><small>Broadcast</small></button><button id="btn-refresh-users" class="ghost-button">Actualiser</button></div>
+        <div class="group-rail"><button id="open-group-modal" class="add-story" type="button"><span>+</span><small>Nouveau groupe</small></button><div id="groups-list" class="group-avatars"></div></div>
+        <div id="group-create-modal" class="group-create-modal hidden">
+          <div class="modal-heading"><strong id="group-step-title">Nouveau groupe</strong><button id="close-group-modal" class="ghost-button" type="button">Fermer</button></div>
+          <div id="group-step-1" class="group-step">
+            <p>Étape 1 · Choisissez la visibilité</p>
+            <div class="group-type-choice">
+              <button type="button" data-group-private="false" class="group-type"><strong>Public</strong><span>Visible et accessible à tous</span></button>
+              <button type="button" data-group-private="true" class="group-type"><strong>Privé</strong><span>Invisible hors invitations</span></button>
+            </div>
+          </div>
+          <div id="group-step-2" class="group-step hidden">
+            <p>Étape 2 · Nommez le groupe</p>
+            <input id="new-group-name" type="text" placeholder="Nom du groupe" />
+            <div class="step-actions"><button id="group-step-back-1" type="button" class="ghost-button">Retour</button><button id="group-step-next-2" type="button" class="primary-button small">Continuer</button></div>
+          </div>
+          <div id="group-step-3" class="group-step hidden">
+            <p>Étape 3 · Choisissez les membres</p>
+            <input id="member-search" type="search" placeholder="Rechercher un membre" />
+            <div id="member-checklist" class="member-checklist"></div>
+            <div class="step-actions"><button id="group-step-back-2" type="button" class="ghost-button">Retour</button><button id="create-group-submit" type="button" class="primary-button small">Créer</button></div>
+          </div>
+        </div>
+        <form id="invite-form" class="invite-form"><input id="invite-group" placeholder="Groupe" required /><input id="invite-user" placeholder="Membre" required /><button class="ghost-button" type="submit">Inviter</button></form><div id="group-manage" class="group-manage hidden"><div id="group-owner" class="group-owner"></div><div id="group-members" class="group-members"></div></div>
         <div class="conversation-tabs"><button class="active" type="button">Tous</button><button type="button">Non lus</button><button type="button">Favoris</button><button type="button">Groupes</button></div><div class="list-heading"><h3>Messages récents</h3><span id="users-count" class="count-chip">0</span></div><ul id="users-list" class="conversation-list"></ul>
         <div class="panel-bottom"><label class="debug-toggle"><input id="debug-checkbox" type="checkbox" /> DEBUG</label><button id="btn-download-session" class="ghost-button">Exporter</button><button id="btn-delete-session" class="ghost-button danger">Effacer</button></div>
       </aside>
